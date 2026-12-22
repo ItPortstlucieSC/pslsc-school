@@ -1,6 +1,10 @@
 /**
- * PSLSC Soccer School — landing v1 (/school). Cablea el formulario de preinscripción, la carga
- * opcional de analytics y el fade de las secciones. Lógica pura en form.js; config en config.js.
+ * PSLSC Soccer School — landing (/school). Cablea la inscripción (planes de pago → checkout de Vivenu), la
+ * ubicación, la carga opcional de analytics y el fade de las secciones. Config en config.js.
+ *
+ * 2026-12-22: se sacaron el intro con video (ahora el video va en una sección más abajo) y el formulario de
+ * preinscripción (ahora se paga y se completan los datos en Vivenu). El código del form sigue en form.js y en el
+ * historial de git por si vuelve; lo de abajo sobre ActiveCampaign aplica solo a ese form.
  *
  * Envío: POST directo (fetch) a proc.php de ActiveCampaign, con los mismos campos que mandaría su
  * embed (ver buildPostPairs en form.js y los tokens en config.js). No se carga ningún JS de AC: el
@@ -9,34 +13,7 @@
  * {"action":"show_thank_you",...} o {"action":"show_error","data":{"message":...}}.
  */
 import { CONFIG } from './config.js';
-import { readUtms, validate, isConfigured, buildProxyPlan, buildPostPairs } from './form.js';
-
-const AC_SUBMIT_TIMEOUT = 15000;
-
-/* ---------- ActiveCampaign ---------- */
-
-async function submitToAc(ac, plan) {
-  const body = new FormData();
-  for (const [name, value] of buildPostPairs(plan, ac.tokens, ac.consentValue)) body.append(name, value);
-  const controller = new AbortController();
-  // Si AC no contesta (red caída) no dejamos el botón en "Sending..." para siempre.
-  const timer = setTimeout(() => controller.abort(), AC_SUBMIT_TIMEOUT);
-  try {
-    const res = await fetch(`https://${ac.account}.activehosted.com/proc.php?jsonp=true`, {
-      method: 'POST',
-      body,
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    const data = await res.json();
-    if (!data || data.action !== 'show_thank_you') {
-      const message = data && data.data && data.data.message ? String(data.data.message) : '';
-      throw new Error(`ActiveCampaign rechazó el envío${message ? `: ${message}` : ''}`);
-    }
-  } finally {
-    clearTimeout(timer);
-  }
-}
+import { readUtms } from './form.js';
 
 /* ---------- Analytics (opcional: solo si hay IDs en config.js) ---------- */
 
@@ -67,177 +44,97 @@ function initAnalytics({ metaPixelId, ga4Id }) {
   }
 }
 
-function trackLead() {
-  if (typeof window.fbq === 'function') window.fbq('track', 'Lead');
-  if (typeof window.gtag === 'function') window.gtag('event', 'generate_lead');
+/* ---------- Inscripción (planes → Vivenu) ---------- */
+
+function money(value, currency) {
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: value % 1 ? 2 : 0 }).format(value);
 }
 
-/* ---------- Formulario ---------- */
+// Lleva los UTM de la visita al link de Vivenu, para ver en Vivenu de qué campaña vino cada inscripción.
+function withUtms(url) {
+  try {
+    const target = new URL(url);
+    const utms = readUtms(window.location.search);
+    Object.entries(utms).forEach(([key, value]) => { if (value && !target.searchParams.has(key)) target.searchParams.set(key, value); });
+    return target.toString();
+  } catch {
+    return url;
+  }
+}
 
-function initForm() {
-  const form = document.querySelector('[data-ss-form]');
-  const success = document.querySelector('[data-ss-success]');
-  if (!form || !success) return;
-  const msg = form.querySelector('[data-ss-msg]');
-  const button = form.querySelector('button[type="submit"]');
-  const ages = form.querySelector('[data-ss-ages]');
-  const utms = readUtms(window.location.search);
-  const ac = CONFIG.activeCampaign;
-  const ready = isConfigured(ac);
+function initRegister({ plans = [], currency = 'USD' } = {}) {
+  const box = document.querySelector('[data-ss-reg]');
+  if (!box) return;
+  const list = box.querySelector('[data-ss-plans]');
+  const button = box.querySelector('[data-ss-register]');
+  const msg = box.querySelector('[data-ss-reg-msg]');
+  if (!plans.length) { list.hidden = true; }
+  if (plans.length === 1) list.classList.add('plans--single'); // un solo plan: tarjeta informativa, sin radio
 
-  if (!ready) console.warn('[soccer-school] ActiveCampaign sin configurar (config.js): el formulario no envía.');
-
-  const setMsg = (text, state) => {
-    msg.textContent = text;
-    if (state) msg.dataset.state = state; else delete msg.dataset.state;
-  };
-  const clearInvalid = () => {
-    form.querySelectorAll('[aria-invalid="true"]').forEach((el) => el.removeAttribute('aria-invalid'));
-  };
-  const showInvalid = (field) => {
-    clearInvalid();
-    if (field === 'kidsAges') {
-      ages.setAttribute('aria-invalid', 'true');
-      form.querySelector('input[name="kidsAges"]').focus();
-      return;
-    }
-    const input = form.elements[field];
-    input.setAttribute('aria-invalid', 'true');
-    input.focus();
-  };
-  const showSuccess = (email) => {
-    success.querySelector('[data-ss-email]').textContent = email;
-    form.hidden = true;
-    success.hidden = false;
-    success.focus();
-  };
-
-  form.addEventListener('input', () => {
-    if (msg.dataset.state === 'err') { clearInvalid(); setMsg(''); }
+  plans.forEach((plan, i) => {
+    const label = document.createElement('label');
+    label.className = 'plan';
+    const price = typeof plan.price === 'number'
+      ? `<span class="plan__price">${money(plan.price, currency)}<small>${plan.priceSuffix || ''}</small></span>`
+      : '<span class="plan__price plan__price--soon">Price coming soon</span>';
+    const save = typeof plan.savingsPct === 'number' && plan.savingsPct > 0
+      ? `<span class="plan__save">Save ${plan.savingsPct}%</span>` : '';
+    label.innerHTML = `<input type="radio" name="plan" value="${plan.id}"${i === 0 ? ' checked' : ''}>
+      <span class="plan__body">
+        <span class="plan__top"><span class="plan__name d">${plan.label}</span>${save}</span>
+        <span class="plan__detail">${plan.detail || ''}</span>
+        ${price}
+      </span>`;
+    list.append(label);
   });
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (form.dataset.sending) return;
-    const data = new FormData(form);
-    const values = {
-      parentName: String(data.get('parentName') || ''),
-      email: String(data.get('email') || '').trim(),
-      zipCode: String(data.get('zipCode') || '').trim(),
-      kidsAges: data.getAll('kidsAges').map(String),
-      consent: data.get('consent') === 'on',
-    };
+  const current = () => plans.find((p) => p.id === (list.querySelector('input:checked') || {}).value) || plans[0];
+  const sync = () => {
+    const plan = current();
+    const ready = Boolean(plan && plan.vivenuUrl);
+    button.setAttribute('aria-disabled', String(!ready));
+    button.classList.toggle('is-disabled', !ready);
+    if (ready) button.href = withUtms(plan.vivenuUrl); else button.setAttribute('href', '#register');
+    msg.textContent = ready ? '' : 'Registration opens soon.';
+  };
+  list.addEventListener('change', sync);
+  sync();
+  if (!plans.some((p) => p.vivenuUrl)) console.warn('[soccer-school] Sin links de Vivenu en config.js > registration: el botón queda deshabilitado.');
 
-    // Honeypot: un humano nunca ve ni completa "company". Se descarta sin avisarle al bot.
-    if (String(data.get('company') || '')) { showSuccess(values.email); return; }
-
-    const error = validate(values);
-    if (error) { setMsg(error.message, 'err'); showInvalid(error.field); return; }
-
-    if (!ready) {
-      setMsg('Something went wrong on our end. Please try again later.', 'err');
-      console.error('[soccer-school] Falta configurar ActiveCampaign en config.js: el lead NO se envió.');
-      return;
-    }
-
-    form.dataset.sending = '1';
-    button.disabled = true;
-    setMsg('Sending...');
-    try {
-      await submitToAc(ac, buildProxyPlan(values, utms, ac.fields));
-      showSuccess(values.email);
-      trackLead();
-    } catch (err) {
-      console.error('[soccer-school] El envío a ActiveCampaign falló', err);
-      setMsg('Something went wrong. Please try again in a moment.', 'err');
-    } finally {
-      delete form.dataset.sending;
-      button.disabled = false;
-    }
+  button.addEventListener('click', (event) => {
+    const plan = current();
+    if (!plan || !plan.vivenuUrl) { event.preventDefault(); return; }
+    const value = typeof plan.price === 'number' ? plan.price : undefined;
+    if (typeof window.fbq === 'function') window.fbq('track', 'InitiateCheckout', { content_name: `Soccer School — ${plan.label}`, currency, value });
+    if (typeof window.gtag === 'function') window.gtag('event', 'begin_checkout', { currency, value, items: [{ item_name: `Soccer School — ${plan.label}` }] });
   });
 }
 
-/* ---------- Intro ---------- */
+/* ---------- Dónde entrenamos ---------- */
 
-// El video del club hasta "Your journey starts here" (cuadros 0–233, ver README) como pantalla de carga, con un
-// "Loading" que avanza con el video. Poco antes del final la landing sube fundiéndose con él.
-const INTRO_STALL_MS = 5000;
-const INTRO_FADE_MS = 900; // = la transición de .intro y de la landing en school.css
-const INTRO_FADE_LEAD = 0.6; // s antes del final: la landing sube mientras el video todavía se mueve
-
-function initIntro() {
-  const root = document.documentElement;
-  const intro = document.querySelector('[data-intro]');
-  if (!intro || !root.classList.contains('intro-on')) return;
-  window.ssIntro = true; // apaga la red de seguridad del <head>
-
-  const video = intro.querySelector('[data-intro-video]');
-  const pct = intro.querySelector('[data-intro-pct]');
-  const page = [...document.body.children].filter((el) => el !== intro);
-  page.forEach((el) => { el.inert = true; });
-
-  // 1080p solo si el video se dibuja con más de 1400 px reales y no es un teléfono (ver --stage-w en school.css).
-  const portrait = window.matchMedia('(max-aspect-ratio: 1/1)').matches;
-  const stageWidth = portrait ? innerWidth * 2.1 : Math.max(innerWidth, innerHeight * 16 / 9);
-  const isPhone = Math.min(innerWidth, innerHeight) < 600;
-  const quality = !isPhone && stageWidth * (window.devicePixelRatio || 1) > 1400 ? '1080' : '720';
-  video.src = `/assets/intro/intro-${quality}.mp4`;
-
-  let done = false;
-  let shown = -1;
-  // Si el video no arranca (red lenta), la landing no espera.
-  const stall = setTimeout(finish, INTRO_STALL_MS);
-
-  function setProgress(ratio) {
-    const progress = Math.min(Math.max(ratio, 0), 1);
-    intro.style.setProperty('--p', progress.toFixed(4)); // la línea crece continua; el número, de a 1%
-    const value = Math.round(progress * 100);
-    if (value === shown) return;
-    shown = value;
-    pct.textContent = value;
-    intro.setAttribute('aria-valuenow', value);
+function initLocation({ address, mapsUrl, mapsEmbedUrl } = {}) {
+  const addr = document.querySelector('[data-ss-addr]');
+  const link = document.querySelector('[data-ss-maps]');
+  const map = document.querySelector('[data-ss-map]');
+  if (addr && address) addr.textContent = address;
+  if (link && mapsUrl) { link.href = mapsUrl; link.hidden = false; }
+  if (map && /^https:\/\/www\.google\.com\/maps\/embed\?/.test(mapsEmbedUrl || '')) {
+    const frame = document.createElement('iframe');
+    frame.src = mapsEmbedUrl;
+    frame.title = 'Map: The Farm';
+    frame.loading = 'lazy';
+    frame.referrerPolicy = 'no-referrer-when-downgrade';
+    frame.allowFullscreen = true;
+    map.append(frame);
+    map.hidden = false;
   }
-
-  function finish() {
-    if (done) return;
-    done = true;
-    clearTimeout(stall);
-    setProgress(1);
-    page.forEach((el) => { el.inert = false; });
-    intro.classList.add('is-leaving');
-    root.classList.remove('intro-on');
-    document.dispatchEvent(new Event('ss:intro-end')); // initMotion arranca el hero
-    setTimeout(() => {
-      intro.classList.remove('is-leaving');
-      intro.hidden = true;
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-    }, INTRO_FADE_MS);
-  }
-
-  function tick() {
-    if (done) return;
-    const end = video.duration - INTRO_FADE_LEAD;
-    if (end > 0) {
-      setProgress(video.currentTime / end);
-      if (video.currentTime >= end) { finish(); return; }
-    }
-    requestAnimationFrame(tick);
-  }
-
-  video.addEventListener('playing', () => clearTimeout(stall), { once: true });
-  video.addEventListener('ended', finish);
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') finish(); });
-  // Sin autoplay (p. ej. modo ahorro de batería en iOS) no hay intro.
-  video.play().then(() => requestAnimationFrame(tick), finish);
 }
 
 /* ---------- Movimiento ---------- */
 
 // Titulares palabra por palabra e ítems escalonados; la coreografía está en school.css ("Movimiento"). Acá solo se
 // parten los titulares [data-words] en <span class="w">, se marca cada sección cuando entra en pantalla (is-in) y
-// el hero cuando el intro ya se va (page-in). Sin JS o con reduced motion no se parte nada y se ve todo quieto.
+// el hero al cargar (page-in). Sin JS o con reduced motion no se parte nada y se ve todo quieto.
 function initMotion() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (!('IntersectionObserver' in window)) return;
@@ -261,13 +158,8 @@ function initMotion() {
       io.unobserve(entry.target);
     });
   }, { rootMargin: '0px 0px -10% 0px' });
-  // Con el intro encima no se observa nada todavía: las secciones que ya están en pantalla entrarían a escondidas.
-  const start = () => {
-    root.classList.add('page-in');
-    document.querySelectorAll('[data-reveal]').forEach((section) => io.observe(section));
-  };
-  if (root.classList.contains('intro-on')) document.addEventListener('ss:intro-end', start, { once: true });
-  else start();
+  root.classList.add('page-in');
+  document.querySelectorAll('[data-reveal]').forEach((section) => io.observe(section));
 }
 
 /* ---------- FAQ ---------- */
@@ -299,8 +191,8 @@ function initFaq() {
   });
 }
 
-initIntro();
-initForm();
+initRegister(CONFIG.registration);
+initLocation(CONFIG.location);
 initAnalytics(CONFIG.analytics);
 initMotion();
 initFaq();

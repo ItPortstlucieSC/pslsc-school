@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PSLSC Soccer School — Pre-register now</title>
+  <title>PSLSC Soccer School — Register now</title>
   <!-- COPY: revisar (description y Open Graph) -->
-  <meta name="description" content="The official soccer school of Port St. Lucie SC, for children ages 5–13. Pre-register now to be the first to get location, schedule and pricing.">
+  <meta name="description" content="The official soccer school of Port St. Lucie SC, for children ages 5–13. Professional coaching, three times a week. Register now.">
   <link rel="canonical" href="https://pslsc.vercel.app/school">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://pslsc.vercel.app/school">
   <meta property="og:title" content="PSLSC Soccer School — Your journey starts here">
-  <meta property="og:description" content="Learn. Play. Enjoy. Soccer for children ages 5–13 at Port St. Lucie SC. Pre-registration is open.">
+  <meta property="og:description" content="Learn. Play. Enjoy. Soccer for children ages 5–13 at Port St. Lucie SC. Registration is open.">
   <meta property="og:image" content="https://pslsc.vercel.app/school/assets/og-image.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -20,35 +20,14 @@
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/Druk-Heavy.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/school.css">
-  <script>
-    // Intro (ver initIntro en school.js): la clase va antes del primer pintado para que la landing no asome
-    // un instante por debajo. Sin JS o con reduced motion no hay intro.
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      document.documentElement.classList.add('intro-on');
-      // Red de seguridad: si school.js no toma el control (el módulo falla), la landing se ve igual.
-      setTimeout(function () { if (!window.ssIntro) document.documentElement.classList.remove('intro-on'); }, 4000);
-    }
-  </script>
   <script type="module" src="/school.js"></script>
 </head>
 <body>
   <!-- Meta Pixel sin JS (el pixel con JS lo carga school.js desde config.js > analytics.metaPixelId) -->
   <noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=1148178920880972&amp;ev=PageView&amp;noscript=1"></noscript>
 
-  <!-- Intro: el video del club (youtube.com/watch?v=g9vyEQWpi3E), hasta "Your journey starts here", como pantalla
-       de carga. Al terminar, la landing sube fundiéndose con el video. El video lo carga school.js (720p o 1080p). -->
-  <div class="intro" data-intro role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-    <div class="intro__stage">
-      <video class="intro__video" data-intro-video muted playsinline preload="auto" poster="/assets/intro/intro-poster.webp" aria-hidden="true"></video>
-    </div>
-    <!-- Línea pegada al borde de arriba del video que crece con el avance; el "Loading" acompaña la punta -->
-    <div class="intro__loader" aria-hidden="true">
-      <span class="intro__bar"></span>
-      <span class="intro__track"><span class="intro__label">Loading <span data-intro-pct>0</span>%</span></span>
-    </div>
-  </div>
 
-  <!-- Barra del club: lo primero que se ve dice Port St. Lucie. Sin links: no queremos fugas antes del form. -->
+  <!-- Barra del club: lo primero que se ve dice Port St. Lucie. Sin links: no queremos fugas antes de la inscripción. -->
   <header class="clubbar">
     <div class="wrap">
       <img src="/assets/crest-aqua-120.webp" width="120" height="128" alt="">
@@ -73,67 +52,22 @@
           <p class="hero__lead">A place for children ages 5–13 to learn, play and enjoy soccer while becoming part of Port St. Lucie SC.</p>
         </div>
 
-        <div class="card" id="preregister">
-          <!-- COPY: revisar (todo el formulario, el texto legal y el mensaje de éxito) -->
-          <form class="form" data-ss-form novalidate>
-            <h2 class="form__title d">Pre-register now</h2>
-            <p class="form__sub">Free and no commitment. Be the first to get location, schedule and pricing, and register before anyone else.</p>
-
-            <div class="field">
-              <label for="ss-name">Parent’s name</label>
-              <input class="input" id="ss-name" name="parentName" type="text" autocomplete="name" placeholder="First and last name" required>
-            </div>
-
-            <div class="field">
-              <label for="ss-email">Email</label>
-              <input class="input" id="ss-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@email.com" required>
-            </div>
-
-            <div class="field">
-              <label for="ss-zip">ZIP code</label>
-              <input class="input" id="ss-zip" name="zipCode" type="text" autocomplete="postal-code" inputmode="numeric" maxlength="10" placeholder="e.g. 34986" required>
-            </div>
-
-            <fieldset class="field" data-ss-ages>
-              <legend>Your kids’ ages <em>(select all that apply)</em></legend>
-              <div class="chips">
-                <label class="chip"><input type="checkbox" name="kidsAges" value="5"><span>5</span></label>
-                <label class="chip"><input type="checkbox" name="kidsAges" value="6"><span>6</span></label>
-                <label class="chip"><input type="checkbox" name="kidsAges" value="7"><span>7</span></label>
-                <label class="chip"><input type="checkbox" name="kidsAges" value="8"><span>8</span></label>
-                <label class="chip"><input type="checkbox" name="kidsAges" value="9"><span>9</span></label>
-                <label class="chip"><input type="checkbox" name="kidsAges" value="10"><span>10</span></label>
-                <label class="chip"><input type="checkbox" name="kidsAges" value="11"><span>11</span></label>
-                <label class="chip"><input type="checkbox" name="kidsAges" value="12"><span>12</span></label>
-                <label class="chip"><input type="checkbox" name="kidsAges" value="13"><span>13</span></label>
-              </div>
+        <!-- Inscripción: se elige cómo pagar y se va al checkout de Vivenu, donde el padre completa todos los datos.
+             Planes, precios y links en config.js > registration (los arma initRegister en school.js). -->
+        <div class="card" id="register">
+          <div class="reg" data-ss-reg>
+            <h2 class="form__title d">Register now</h2>
+            <p class="form__sub">You’ll complete the registration and payment on our secure checkout.</p>
+            <fieldset class="plans" data-ss-plans>
+              <legend class="visually-hidden">Payment plan</legend>
             </fieldset>
-
-            <label class="check">
-              <input type="checkbox" name="consent" required>
-              <span>I’m the parent or guardian and agree to be contacted about the Soccer School.</span>
-            </label>
-
-            <!-- Honeypot: invisible para personas; si llega con datos, el envío se descarta. -->
-            <div class="hp" aria-hidden="true">
-              <label for="ss-company">Company</label>
-              <input id="ss-company" name="company" type="text" tabindex="-1" autocomplete="off">
-            </div>
-
-            <button class="btn" type="submit">
-              Pre-register now
+            <a class="btn reg__btn" data-ss-register href="#register" aria-disabled="true">
+              Register now
               <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h16M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/></svg>
-            </button>
-            <p class="msg" data-ss-msg role="status" aria-live="polite"></p>
-            <p class="legal">By clicking Pre-register now, you agree to the <a href="https://www.uslsoccer.com/usl-privacy-policy" target="_blank" rel="noopener noreferrer">USL privacy policy</a> and to receive emails from USL.</p>
-          </form>
-
-          <div class="success" data-ss-success tabindex="-1" hidden>
-            <h2 class="success__title d">You’re on the list!</h2>
-            <p>We’ll email <strong data-ss-email></strong> as soon as registration opens, before anyone else.</p>
+            </a>
+            <p class="msg" data-ss-reg-msg role="status" aria-live="polite"></p>
+            <p class="legal">Secure checkout powered by Vivenu. Soccer apparel and the official jersey are not included.</p>
           </div>
-
-          <!-- Acá school.js monta el form oculto de ActiveCampaign (embed simple) que recibe los datos. -->
         </div>
       </div>
       <!-- Borde ondulado hacia la sección blanca, como la onda de "Register now" en el video del club -->
@@ -149,6 +83,36 @@
           <li class="pillar"><h3 class="pillar__name d">Play.</h3><p>Play, participate and share experiences with other children.</p></li>
           <li class="pillar"><h3 class="pillar__name d">Enjoy.</h3><p>Have fun and enjoy soccer in a safe, positive and welcoming environment.</p></li>
         </ul>
+      </div>
+    </section>
+
+    <!-- Comparativa: Soccer School vs. rec y travel (cuadro del club, 2026-12-22) -->
+    <section class="section" data-reveal aria-labelledby="compare-title">
+      <div class="wrap">
+        <h2 class="h2 d" id="compare-title" data-words>How we compare</h2>
+        <div class="compare__wrap">
+          <table class="compare">
+            <thead>
+              <tr><td></td><th scope="col">Rec soccer</th><th scope="col" class="is-us">PSLSC Soccer School</th><th scope="col">Travel soccer</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Main focus</th><td>Recreation &amp; fun</td><td class="is-us"><strong>Player development</strong></td><td>Competition</td></tr>
+              <tr><th scope="row">Professional coaches</th><td>Varies</td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td>Typically</td></tr>
+              <tr><th scope="row">Structured training</th><td>Varies</td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td><span class="yes" role="img" aria-label="Yes"></span></td></tr>
+              <tr><th scope="row">Training frequency</th><td>Typically once a week</td><td class="is-us"><strong>3 times a week</strong></td><td>Varies</td></tr>
+              <tr><th scope="row">Beginners welcome</th><td><span class="yes" role="img" aria-label="Yes"></span></td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td>Selection-based</td></tr>
+              <tr><th scope="row">All skill levels welcome</th><td><span class="yes" role="img" aria-label="Yes"></span></td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td>Selection-based</td></tr>
+              <tr><th scope="row">Non-competitive environment</th><td><span class="yes" role="img" aria-label="Yes"></span></td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td><span class="no" role="img" aria-label="No"></span></td></tr>
+              <tr><th scope="row">No regular weekend travel</th><td><span class="yes" role="img" aria-label="Yes"></span></td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td><span class="no" role="img" aria-label="No"></span></td></tr>
+              <tr><th scope="row">No club affiliation required</th><td>Typically</td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td><span class="no" role="img" aria-label="No"></span></td></tr>
+              <tr><th scope="row">Player development pathway</th><td>Varies</td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td>Varies</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="compare__banner">
+          <p class="compare__claim d">More than rec. Without the demands of travel.</p>
+          <p>Professional coaching. Structured training. Real development.</p>
+        </div>
       </div>
     </section>
 
@@ -183,7 +147,36 @@
       </div>
     </section>
 
-    <!-- FAQ — preguntas y respuestas de la editora, tal cual (salvo la última) -->
+    <!-- Video del club (antes era el intro de carga; el club pidió que no sea lo primero que se ve, 2026-12-22) -->
+    <section class="section section--tight-b" data-reveal aria-labelledby="video-title">
+      <div class="wrap">
+        <h2 class="h2 d" id="video-title" data-words>See it in action</h2>
+        <div class="video">
+          <video controls playsinline preload="none" poster="/assets/intro/intro-poster.webp" width="1920" height="1080">
+            <source src="/assets/intro/intro-1080.mp4" type="video/mp4" media="(min-width: 960px)">
+            <source src="/assets/intro/intro-720.mp4" type="video/mp4">
+          </video>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dónde entrenamos. Ubicación de Google Maps a confirmar: se carga desde config.js > location -->
+    <section class="section section--ink" data-reveal aria-labelledby="where-title">
+      <div class="wrap split">
+        <div>
+          <h2 class="h2 d why__title" id="where-title" data-words>Where we train</h2>
+          <p class="where__name d">The Farm</p>
+          <p class="where__addr" data-ss-addr>All training sessions take place at The Farm. Exact location coming soon.</p>
+          <a class="btn btn--aqua where__btn" data-ss-maps href="#" target="_blank" rel="noopener noreferrer" hidden>
+            Open in Google Maps
+            <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h16M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/></svg>
+          </a>
+        </div>
+        <div class="where__map" data-ss-map hidden></div>
+      </div>
+    </section>
+
+    <!-- FAQ — texto del club (doc de FAQs, 2026-12-22), tal cual -->
     <section class="section" data-reveal aria-labelledby="faq-title">
       <div class="wrap split">
         <h2 class="h2 d" id="faq-title" data-words>Your questions answered</h2>
@@ -194,31 +187,46 @@
           </details>
           <details>
             <summary>Does my child need previous soccer experience?</summary>
-            <p>Children with or without previous soccer experience are welcome.</p>
+            <p>No! Players of all experience levels are welcome, from those just discovering the game to those looking to further develop their skills.</p>
+          </details>
+          <details>
+            <summary>Can my child join if they already play for another soccer club?</summary>
+            <p>Absolutely! Our Soccer School is open to all players, with or without club affiliation. Players can join our training program while continuing to play for their current club.</p>
           </details>
           <details>
             <summary>What will my child learn?</summary>
-            <p>Children will learn soccer fundamentals through play while developing confidence, important values, and social skills.</p>
+            <p>Players will develop their technical skills, soccer fundamentals, teamwork and confidence through structured training sessions in a fun and supportive environment.</p>
           </details>
           <details>
             <summary>Who will be coaching the children?</summary>
-            <p>Experienced coaches working with a shared methodology.</p>
+            <p>Our sessions are led by professional soccer coaches dedicated to player development.</p>
           </details>
-          <!-- COPY: revisar (pregunta nuestra) -->
           <details>
-            <summary>Does pre-registering commit me to anything?</summary>
-            <p>No. Pre-registering is free and doesn’t commit you to anything. You’ll be the first to hear about location, schedule and pricing, and you’ll get to register before registration opens to everyone.</p>
+            <summary>Where will the training sessions take place?</summary>
+            <p>All training sessions will take place at The Farm.</p>
+          </details>
+          <details>
+            <summary>Is soccer apparel included in the registration fee?</summary>
+            <p>No. Soccer apparel and the official Port St. Lucie SC jersey are not included in the registration fee.</p>
+          </details>
+          <details>
+            <summary>What makes the Soccer School different from recreational soccer?</summary>
+            <p>Our Soccer School combines professional coaching, structured training and a player development approach, offering the next step beyond recreational soccer without the commitment of travel soccer.</p>
+          </details>
+          <details>
+            <summary>How many times a week will my child train?</summary>
+            <p>Players will train three times a week with professional coaches, following structured sessions designed to develop their soccer skills.</p>
           </details>
         </div>
       </div>
     </section>
 
-    <!-- Cierre: segundo CTA, vuelve al formulario -->
+    <!-- Cierre: segundo CTA, vuelve a la inscripción -->
     <section class="section section--red" data-reveal>
       <div class="wrap">
         <p class="closing__title d" data-words>Your journey starts here.</p>
-        <a class="btn btn--aqua" href="#preregister">
-          Pre-register now
+        <a class="btn btn--aqua" href="#register">
+          Register now
           <svg class="arrow arrow--up" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h16M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/></svg>
         </a>
       </div>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Soccer School · prueba de pago (sandbox)</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 560px; margin: 32px auto; padding: 0 16px; color: #111; }
+    fieldset { border: 1px solid #ddd; border-radius: 8px; margin: 0 0 16px; padding: 12px 16px; }
+    label { display: block; margin: 8px 0 2px; font-weight: 600; }
+    input { width: 100%; padding: 8px; box-sizing: border-box; }
+    .row { display: flex; gap: 8px; } .row > div { flex: 1; }
+    #status { min-height: 24px; margin: 12px 0; } #status.error { color: #b00020; } #status.success { color: #0a7d32; }
+    .note { background: #fff4d6; padding: 8px 12px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Prueba de pago · sandbox</h1>
+  <p class="note">Página de desarrollo: no se publica (está en .vercelignore). Correr con <code>vercel dev</code> y las
+    variables de sandbox en <code>.env.local</code>. Pegá abajo el Client ID de sandbox (es público).</p>
+
+  <form id="f" novalidate>
+    <fieldset>
+      <label for="cid">PayPal Client ID (sandbox)</label><input id="cid" autocomplete="off">
+    </fieldset>
+    <fieldset>
+      <legend>Padre / tutor</legend>
+      <div class="row"><div><label for="pf">Nombre</label><input id="pf" value="Test"></div>
+        <div><label for="pl">Apellido</label><input id="pl" value="Parent"></div></div>
+      <label for="pe">Email</label><input id="pe" type="email" value="parent@example.com">
+      <label for="pz">ZIP</label><input id="pz" value="34986">
+    </fieldset>
+    <fieldset>
+      <legend>Chico</legend>
+      <div class="row"><div><label for="cf">Nombre</label><input id="cf" value="Kid"></div>
+        <div><label for="cl">Apellido</label><input id="cl" value="Parent"></div></div>
+      <label for="cb">Fecha de nacimiento</label><input id="cb" type="date" value="2018-05-10">
+    </fieldset>
+    <label><input type="checkbox" id="cg" checked style="width:auto"> Soy el padre/madre o tutor</label>
+    <label><input type="checkbox" id="cr" checked style="width:auto"> Acepto las bases</label>
+  </form>
+  <p><button id="load" type="button">Cargar botones de PayPal</button></p>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="paypal-buttons"></div>
+
+  <script type="module">
+    import { mountPayPalCheckout } from '/checkout.js';
+    const $ = (id) => document.getElementById(id);
+    const statusEl = $('status');
+    const getRegistration = () => ({
+      product: 'registration-2027',
+      parent: { firstName: $('pf').value, lastName: $('pl').value, email: $('pe').value },
+      zip: $('pz').value,
+      children: [{ firstName: $('cf').value, lastName: $('cl').value, birthDate: $('cb').value }],
+      consent: { parentOrGuardian: $('cg').checked, rulesAccepted: $('cr').checked },
+      marketing: false,
+    });
+    $('load').addEventListener('click', () => {
+      $('load').disabled = true;
+      mountPayPalCheckout({
+        container: $('paypal-buttons'),
+        clientId: $('cid').value.trim(),
+        getRegistration,
+        onStatus: (msg, kind) => { statusEl.textContent = msg; statusEl.className = kind || ''; },
+        onPaid: ({ reference }) => { statusEl.textContent += ` Referencia: ${reference}`; },
+      });
+    });
+  </script>
+</body>
+</html>

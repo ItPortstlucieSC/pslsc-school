@@ -1,11 +1,38 @@
 /**
  * PSLSC Soccer School — config de la landing (/school).
  *
- * Es el ÚNICO archivo que hay que tocar para conectar ActiveCampaign y analytics.
- * Mientras activeCampaign no esté completo, el formulario NO envía: muestra un error y deja un
- * console.error. Nunca finge éxito. Ver README.md → "Conectar ActiveCampaign".
+ * Es el ÚNICO archivo que hay que tocar para la inscripción (planes y links de Vivenu), la ubicación y analytics.
+ * Desde 2026-12-22 no hay formulario propio: "Register now" lleva al checkout de Vivenu, donde el padre paga y
+ * completa los datos. `activeCampaign` queda solo por si vuelve el formulario de preinscripción (form.js).
  */
 export const CONFIG = {
+  registration: {
+    // Planes de pago (hoy uno solo). Cada uno va a su propio link de Vivenu (evento o tipo de ticket).
+    //  - vivenuUrl vacío → ese plan se muestra pero el botón queda deshabilitado ("Registration opens soon").
+    //  - price: número en USD (sin tax) o null → muestra "Price coming soon".
+    //  - savingsPct: descuento del pago anual sobre pagar mes a mes (lo define Paulo). null = no se muestra.
+    // El primero de la lista es el que viene elegido. Con un solo plan no se muestra el selector.
+    currency: 'USD',
+    plans: [
+      {
+        // Único plan (club, 2026-12-22): $250 cada 4 meses, cobro recurrente (suscripción de Vivenu "PSLSC Soccer School",
+        // sub_plan_6b2ae591cf5f56b2a7803274, cada 4 meses con la tarjeta guardada). El precio puede cambiar.
+        id: 'program-4m',
+        label: 'Soccer School',
+        detail: 'Billed every 4 months · Train 3 times a week',
+        price: 250,
+        priceSuffix: ' / 4 months',
+        savingsPct: null,
+        vivenuUrl: '',
+      },
+    ],
+  },
+  location: {
+    name: 'The Farm',
+    address: '',     // ej. '1234 SW Example Rd, Port St. Lucie, FL 34987' — a confirmar
+    mapsUrl: '',     // link "Compartir" de Google Maps
+    mapsEmbedUrl: '',// Google Maps > Compartir > Insertar un mapa > el src del iframe (https://www.google.com/maps/embed?pb=...)
+  },
   activeCampaign: {
     // Subdominio de la cuenta (https://<account>.activehosted.com).
     account: 'portstluciesc',
