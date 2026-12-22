@@ -28,7 +28,7 @@ export const CONFIG = {
         savingsPct: null,
         vivenuUrl: 'https://tickets.portstluciesc.com/event/pslsc-soccer-school-duu9hu',
         // Checkout de prueba de Vivenu ("Test checkout", modo preview): se usa fuera de productionHosts.
-        vivenuTestUrl: 'https://tickets.portstluciesc.com/checkout/pslsc-soccer-school-duu9hu?testing=true',
+        vivenuTestUrl: 'https://tickets.portstluciesc.com/checkout/test-do-not-buy-pslsc-soccer-school-0ose74?testing=true',
       },
     ],
   },
