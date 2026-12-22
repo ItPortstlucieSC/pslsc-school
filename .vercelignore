@@ -1,7 +1,0 @@
-# No se publican: desarrollo, pruebas, documentación y SQL
-dev/
-tools/
-docs/
-supabase/
-README.md
-.env*
