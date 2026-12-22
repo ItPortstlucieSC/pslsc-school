@@ -62,7 +62,15 @@ function withUtms(url) {
   }
 }
 
-function initRegister({ plans = [], currency = 'USD' } = {}) {
+// Fuera del dominio de producción el botón va al checkout de prueba: desde dev nunca se llega a la venta real.
+function plansForHost({ plans = [], productionHosts = [] }, host) {
+  if (productionHosts.includes(host)) return plans;
+  return plans.map((plan) => ({ ...plan, vivenuUrl: plan.vivenuTestUrl || '' }));
+}
+
+function initRegister(registration = {}) {
+  const { currency = 'USD' } = registration;
+  const plans = plansForHost(registration, window.location.hostname);
   const box = document.querySelector('[data-ss-reg]');
   if (!box) return;
   const list = box.querySelector('[data-ss-plans]');

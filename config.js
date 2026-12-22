@@ -13,6 +13,9 @@ export const CONFIG = {
     //  - savingsPct: descuento del pago anual sobre pagar mes a mes (lo define Paulo). null = no se muestra.
     // El primero de la lista es el que viene elegido. Con un solo plan no se muestra el selector.
     currency: 'USD',
+    // Solo en estos dominios el botón va a la venta real. En cualquier otro (preview de Vercel, dev, localhost) va al
+    // checkout de prueba (vivenuTestUrl).
+    productionHosts: ['soccer-school.portstluciesc.com'],
     plans: [
       {
         // Único plan (club, 2026-12-22): $250 cada 4 meses, cobro recurrente (suscripción de Vivenu "PSLSC Soccer School",
@@ -23,7 +26,9 @@ export const CONFIG = {
         price: 250,
         priceSuffix: ' / 4 months',
         savingsPct: null,
-        vivenuUrl: '',
+        vivenuUrl: 'https://tickets.portstluciesc.com/event/pslsc-soccer-school-duu9hu',
+        // Checkout de prueba de Vivenu ("Test checkout", modo preview): se usa fuera de productionHosts.
+        vivenuTestUrl: 'https://tickets.portstluciesc.com/checkout/pslsc-soccer-school-duu9hu?testing=true',
       },
     ],
   },
