@@ -8,7 +8,7 @@ import { centsToValue, valueToCents } from '../../server/money.js';
 import { quote, acceptanceText, floridaDate, PROGRAM } from '../../pricing.js';
 import { loadConfig, ConfigError } from '../../server/config.js';
 import { createPayPal, PayPalError, extractCapture } from '../../server/paypal.js';
-import { createActiveCampaign, contactFields, AC_FIELDS } from '../../server/activecampaign.js';
+import { createActiveCampaign, contactFields, AC_FIELDS, AC_LIST } from '../../server/activecampaign.js';
 import { handleRegistration, handleCreate, handleConfirm, handleWebhook, handleReconcile, handleConfig } from '../../server/handlers.js';
 import { safeEqual } from '../../server/http.js';
 
@@ -17,7 +17,7 @@ console.error = () => {};
 
 const TODAY = '2026-12-23';
 const ORIGIN = 'https://soccer-school.portstluciesc.com';
-const kid = (over = {}) => ({ firstName: 'Leo', lastName: 'Pérez', birthDate: '2018-05-10', size: 'Youth M', ...over });
+const kid = (over = {}) => ({ firstName: 'Leo', lastName: 'Pérez', birthDate: '2018-05-10', gender: 'Boy', size: 'Youth M', ...over });
 const form = (over = {}) => ({
   parent: { firstName: 'Ana', lastName: 'Pérez', email: ' Ana.Perez@Example.com ', phone: '(772) 555-0100' },
   zip: '34986-1234', children: [kid()], consent: { parentOrGuardian: true }, utm: { utm_source: 'ig' }, ...over,
@@ -184,6 +184,7 @@ test('formulario: normaliza y valida', () => {
   assert.throws(bad({ children: [kid({ birthDate: '2024-01-01' })] }), /5–13/);
   assert.throws(bad({ children: [kid({ birthDate: '2018-02-30' })] }), /Invalid date/);
   assert.throws(bad({ children: [kid({ size: 'XXL' })] }), /size/);
+  assert.throws(bad({ children: [kid({ gender: '' })] }), /gender/);
   assert.throws(bad({ children: [kid(), kid({ firstName: 'LEO' })] }), /twice/);
   assert.throws(bad({ consent: { parentOrGuardian: false } }), ValidationError);
 });
@@ -529,6 +530,7 @@ test('ActiveCampaign: un contacto por mail, campos por etiqueta, nota y tag al f
     if (path.startsWith('fields')) return Response.json({ fields: AC_FIELDS.slice(0, -1).map(([perstag], i) => ({ id: String(i), perstag })) });
     if (path.startsWith('tags?')) return Response.json({ tags: [] });
     if (path === 'tags') return Response.json({ tag: { id: '9' } });
+    if (path.startsWith('lists')) return Response.json({ lists: [{ id: '40', name: AC_LIST }] });
     return Response.json({ contact: { id: '77' } });
   };
   const missing = [];
@@ -540,8 +542,32 @@ test('ActiveCampaign: un contacto por mail, campos por etiqueta, nota y tag al f
   assert.equal(sync.email, 'a@b.co');
   assert.equal(sync.fieldValues.length, AC_FIELDS.length - 1);
   assert.deepEqual(missing, ['SCHOOL_CHILD_5_SIZE']);                       // falta en AC: avisa, no rompe
-  assert.match(calls.find((c) => c.path === 'notes').body.note.note, /Paid \$100 of \$270[\s\S]*Leo Pérez, born 2018-05-10, size Youth M/);
+  assert.match(calls.find((c) => c.path === 'notes').body.note.note, /Paid \$100 of \$270[\s\S]*Leo Pérez, born 2018-05-10, Boy, size Youth M/);
   assert.equal(calls.find((c) => c.path === 'tags').body.tag.tag, 'TEST - Soccer School 2027 - Enrolled');
   assert.equal(calls.at(-1).path, 'contactTags');
   assert.equal(contactFields(reg, kids).SCHOOL_BALANCE, '$170');
+});
+
+test('ActiveCampaign: suscribe a la lista solo al que pagó y nunca re-suscribe una baja', async () => {
+  const run = async ({ status, lists = [{ id: '40', name: AC_LIST }], memberships = [] }) => {
+    const calls = []; const missing = [];
+    const fetchImpl = async (url, init) => {
+      const path = url.split('/api/3/')[1]; calls.push({ path, method: init.method, body: init.body && JSON.parse(init.body) });
+      if (path.startsWith('fields')) return Response.json({ fields: AC_FIELDS.map(([perstag], i) => ({ id: String(i), perstag })) });
+      if (path.startsWith('lists')) return Response.json({ lists });
+      if (path.startsWith('contacts/')) return Response.json({ contactLists: memberships });
+      if (path.startsWith('tags')) return Response.json({ tags: [], tag: { id: '9' } });
+      return Response.json({ contact: { id: '77' } });
+    };
+    const ac = createActiveCampaign({ url: 'https://a.api-us1.com', apiKey: 'k', test: true, fetchImpl, onMissing: (m) => missing.push(...m) });
+    await ac.sync({ id: 'ref', status, plan: 'full', paid_cents: 25000, total_cents: 25000, parent_email: 'a@b.co', parent_first_name: 'Ana', parent_last_name: 'P', zip: '34986', children: [kid()] }, [kid()]);
+    assert.equal(calls.at(-1).path, 'contactTags');                          // la etiqueta dispara el mail: siempre última
+    return { missing, subs: calls.filter((c) => c.path === 'contactLists').map((c) => c.body.contactList) };
+  };
+  assert.deepEqual((await run({ status: 'paid' })).subs, [{ list: '40', contact: '77', status: 1 }]);
+  assert.deepEqual((await run({ status: 'pending' })).subs, []);
+  assert.deepEqual((await run({ status: 'paid', memberships: [{ list: '40', status: '2' }] })).subs, []);
+  const noList = await run({ status: 'paid', lists: [] });
+  assert.deepEqual(noList.subs, []);
+  assert.equal(noList.missing.length, 1);
 });

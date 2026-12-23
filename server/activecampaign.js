@@ -12,6 +12,8 @@ import { money } from '../pricing.js';
 
 const TIMEOUT_MS = 6000;
 export const MAX_CHILD_FIELDS = 5;
+/** Lista de los inscriptos. Sin estar suscripto a una lista, AC no le manda a nadie los mails de una automatización. */
+export const AC_LIST = 'Soccer School 2027 - Enrolled';
 
 export const AC_FIELDS = [
   ['SCHOOL_STATUS', 'Soccer School - Status', 'text'],
@@ -23,6 +25,7 @@ export const AC_FIELDS = [
   ...Array.from({ length: MAX_CHILD_FIELDS }, (_, i) => [
     [`SCHOOL_CHILD_${i + 1}_NAME`, `Soccer School - Child ${i + 1} name`, 'text'],
     [`SCHOOL_CHILD_${i + 1}_DOB`, `Soccer School - Child ${i + 1} date of birth`, 'date'],
+    [`SCHOOL_CHILD_${i + 1}_GENDER`, `Soccer School - Child ${i + 1} gender`, 'text'],
     [`SCHOOL_CHILD_${i + 1}_SIZE`, `Soccer School - Child ${i + 1} size`, 'text'],
   ]).flat(),
 ];
@@ -58,6 +61,7 @@ export function contactFields(reg, children) {
   children.slice(0, MAX_CHILD_FIELDS).forEach((c, i) => {
     out[`SCHOOL_CHILD_${i + 1}_NAME`] = `${c.firstName} ${c.lastName}`;
     out[`SCHOOL_CHILD_${i + 1}_DOB`] = c.birthDate;
+    out[`SCHOOL_CHILD_${i + 1}_GENDER`] = c.gender;
     out[`SCHOOL_CHILD_${i + 1}_SIZE`] = c.size;
   });
   return out;
@@ -69,12 +73,13 @@ export function noteText(reg, test) {
     `Reference: ${reg.id}`,
     reg.plan ? `Plan: ${PLAN_LABEL[reg.plan]}. Paid ${money(reg.paid_cents)} of ${money(reg.total_cents)}` : null,
     `Parent: ${reg.parent_first_name} ${reg.parent_last_name}, ${reg.parent_phone || 'no phone'}, ZIP ${reg.zip}`,
-    ...reg.children.map((c) => `Child: ${c.firstName} ${c.lastName}, born ${c.birthDate}, size ${c.size}`),
+    ...reg.children.map((c) => `Child: ${c.firstName} ${c.lastName}, born ${c.birthDate}, ${c.gender}, size ${c.size}`),
   ].filter(Boolean).join('\n');
 }
 
 export function createActiveCampaign({ url, apiKey, test, fetchImpl = fetch, onMissing = () => {} }) {
   let fieldIds = null;
+  let listId = null;
   const tagIds = new Map();
 
   async function call(method, path, body) {
@@ -103,6 +108,23 @@ export function createActiveCampaign({ url, apiKey, test, fetchImpl = fetch, onM
     }
   }
 
+  async function findList() {
+    for (let offset = 0; ; offset += 100) {
+      const { lists = [] } = await call('GET', `lists?limit=100&offset=${offset}`);
+      const list = lists.find((l) => l.name.trim().toLowerCase() === AC_LIST.toLowerCase());
+      if (list || lists.length < 100) return list ? list.id : null;
+    }
+  }
+
+  /** Solo suscribe a quien nunca estuvo en la lista: al que se dio de baja no se lo vuelve a sumar. */
+  async function subscribe(contactId) {
+    listId ||= await findList();
+    if (!listId) return onMissing([`lista "${AC_LIST}"`]);
+    const { contactLists = [] } = await call('GET', `contacts/${contactId}/contactLists`);
+    if (contactLists.some((l) => String(l.list) === String(listId))) return undefined;
+    return call('POST', 'contactLists', { contactList: { list: listId, contact: contactId, status: 1 } });
+  }
+
   async function tagId(name) {
     if (tagIds.has(name)) return tagIds.get(name);
     const { tags = [] } = await call('GET', `tags?limit=100&search=${encodeURIComponent(name)}`);
@@ -124,6 +146,7 @@ export function createActiveCampaign({ url, apiKey, test, fetchImpl = fetch, onM
           fieldValues: Object.entries(values).filter(([k]) => fieldIds.has(k)).map(([k, value]) => ({ field: fieldIds.get(k), value })),
         },
       });
+      if (reg.status === 'active' || reg.status === 'paid') await subscribe(contact.id);
       // Primero los datos y la nota; la etiqueta al final, porque dispara el mail y ese mail usa los datos.
       await call('POST', 'notes', { note: { note: noteText(reg, test), relid: contact.id, reltype: 'Subscriber' } });
       await call('POST', 'contactTags', { contactTag: { contact: contact.id, tag: await tagId(`${test ? 'TEST - ' : ''}${tagFor(reg.status)}`) } });

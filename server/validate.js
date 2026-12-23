@@ -7,7 +7,7 @@ import { PROGRAM, PLANS } from '../pricing.js';
 
 const TOP_KEYS = new Set(['parent', 'zip', 'children', 'consent', 'utm', 'company', 'turnstileToken']);
 const PARENT_KEYS = new Set(['firstName', 'lastName', 'email', 'phone']);
-const CHILD_KEYS = new Set(['firstName', 'lastName', 'birthDate', 'size']);
+const CHILD_KEYS = new Set(['firstName', 'lastName', 'birthDate', 'gender', 'size']);
 const CONSENT_KEYS = new Set(['parentOrGuardian']);
 const CHECKOUT_KEYS = new Set(['reference', 'plan', 'quoted', 'accepted']);
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
@@ -106,8 +106,9 @@ export function validateRegistration(body, { program: p = PROGRAM, today } = {})
     const birthDate = parseDate(c.birthDate, `${f}.birthDate`);
     const age = ageOn(birthDate, refDate);
     if (age < p.minAge || age > p.maxAge) fail(`${f}.birthDate`, `Children must be ${p.minAge}–${p.maxAge} years old.`);
+    if (!p.genders.includes(c.gender)) fail(`${f}.gender`, 'Choose a gender.');
     if (!p.sizes.includes(c.size)) fail(`${f}.size`, 'Choose a size.');
-    return { firstName: cleanName(c.firstName, `${f}.firstName`), lastName: cleanName(c.lastName, `${f}.lastName`), birthDate, size: c.size };
+    return { firstName: cleanName(c.firstName, `${f}.firstName`), lastName: cleanName(c.lastName, `${f}.lastName`), birthDate, gender: c.gender, size: c.size };
   });
   if (new Set(children.map(childKey)).size !== children.length) fail('children', 'The same child is listed twice.');
 

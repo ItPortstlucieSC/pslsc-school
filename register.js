@@ -45,6 +45,7 @@ function refreshChildren() {
 
 function addChild(focus = false) {
   const block = $('[data-child-template]').content.cloneNode(true);
+  $('[data-name="gender"]', block).append(...PROGRAM.genders.map((g) => new Option(g, g)));
   $('[data-name="size"]', block).append(...PROGRAM.sizes.map((s) => new Option(s, s)));
   childrenBox.append(block);
   refreshChildren();

@@ -18,6 +18,7 @@ export const PROGRAM = Object.freeze({
   maxChildren: 5,
   minAge: 5,
   maxAge: 13,
+  genders: Object.freeze(['Boy', 'Girl']),
   sizes: Object.freeze(['Youth XS', 'Youth S', 'Youth M', 'Youth L', 'Youth XL', 'Adult S']),
   terms: Object.freeze([
     { from: '2026-12-01', fullCents: 25000, installments: { enrollmentCents: 10000, amountCents: 8500, count: 2, firstDate: '2027-02-01' } },

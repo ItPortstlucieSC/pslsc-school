@@ -33,6 +33,15 @@ Cada cobro se guarda una sola vez, por su ID de PayPal, aunque el aviso llegue r
 `cancelled` cortó los pagos antes de terminar · `review` mirar a mano · `refunded` / `reversed` · `failed` / `expired`.
 Tienen lugar: `active`, `paid` y `past_due`.
 
+## Talles para el preencargo de ropa
+En el SQL Editor de Supabase (cuenta solo a los chicos con lugar):
+```sql
+select c->>'gender' as gender, c->>'size' as size, count(*)
+from public.school_registrations, jsonb_array_elements(children) as c
+where status in ('active', 'paid', 'past_due')
+group by 1, 2 order by 1, 2;
+```
+
 ## ActiveCampaign
 
 Un contacto por mail, con el padre, **todos** sus chicos y el estado del pago. Se carga al completar el formulario y se
@@ -56,7 +65,7 @@ actualiza con cada cambio. Además queda una nota con el detalle. Hasta 5 chicos
    `PAYMENT.SALE.COMPLETED`, `.REFUNDED`, `.REVERSED`, `BILLING.SUBSCRIPTION.ACTIVATED`, `.CANCELLED`, `.SUSPENDED`,
    `.EXPIRED`, `.PAYMENT.FAILED`.
 3. **Variables en Vercel:** las de `.env.example`. En Preview van las de sandbox; las previews rechazan `live`.
-4. **ActiveCampaign:** correr `tools/ac-setup.mjs`.
+4. **ActiveCampaign:** correr `tools/ac-setup.mjs` y crear a mano la lista `Soccer School 2027 - Enrolled` (sin ella no sale el mail de bienvenida).
 5. **Probar** en la preview de la rama con una cuenta personal de sandbox.
 6. **Live:** app y webhook de la cuenta Business del club, `PAYPAL_ENV=live` en Production y `liveReady: true`.
 
