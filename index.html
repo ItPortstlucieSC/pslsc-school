@@ -52,21 +52,21 @@
           <p class="hero__lead">A place for children ages 5–13 to learn, play and enjoy soccer while becoming part of Port St. Lucie SC.</p>
         </div>
 
-        <!-- Inscripción: se elige cómo pagar y se va al checkout de Vivenu, donde el padre completa todos los datos.
-             Planes, precios y links en config.js > registration (los arma initRegister en school.js). -->
+        <!-- Inscripción: se elige cómo pagar y se sigue en /register (formulario y pago con PayPal).
+             Precios y fechas en pricing.js (los arma initRegister en school.js). -->
         <div class="card" id="register">
           <div class="reg" data-ss-reg>
             <h2 class="form__title d">Register now</h2>
-            <p class="form__sub">You’ll complete the registration and payment on our secure checkout.</p>
+            <p class="form__sub">Two ways to pay. It takes about 3 minutes.</p>
             <fieldset class="plans" data-ss-plans>
               <legend class="visually-hidden">Payment plan</legend>
             </fieldset>
-            <a class="btn reg__btn" data-ss-register href="#register" aria-disabled="true">
+            <a class="btn reg__btn" data-ss-register href="/register">
               Register now
               <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h16M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/></svg>
             </a>
             <p class="msg" data-ss-reg-msg role="status" aria-live="polite"></p>
-            <p class="legal">Secure checkout powered by Vivenu. Soccer apparel and the official jersey are not included.</p>
+            <p class="legal">Secure payment with PayPal or card. Prices are per child. Soccer apparel and the official jersey are not included.</p>
           </div>
         </div>
       </div>
@@ -221,13 +221,13 @@
       </div>
     </section>
 
-    <!-- Cierre: segundo CTA, vuelve a la inscripción -->
+    <!-- Cierre: segundo CTA -->
     <section class="section section--red" data-reveal>
       <div class="wrap">
         <p class="closing__title d" data-words>Your journey starts here.</p>
-        <a class="btn btn--aqua" href="#register">
+        <a class="btn btn--aqua" href="/register">
           Register now
-          <svg class="arrow arrow--up" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h16M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/></svg>
+          <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h16M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/></svg>
         </a>
       </div>
     </section>

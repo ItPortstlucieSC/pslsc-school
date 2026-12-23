@@ -1,0 +1,9 @@
+{
+  "name": "pslsc-school",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test \"tools/tests/*.test.mjs\""
+  }
+}

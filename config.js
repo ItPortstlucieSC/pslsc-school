@@ -1,37 +1,10 @@
 /**
  * PSLSC Soccer School — config de la landing (/school).
  *
- * Es el ÚNICO archivo que hay que tocar para la inscripción (planes y links de Vivenu), la ubicación y analytics.
- * Desde 2026-12-22 no hay formulario propio: "Register now" lleva al checkout de Vivenu, donde el padre paga y
- * completa los datos. `activeCampaign` queda solo por si vuelve el formulario de preinscripción (form.js).
+ * Ubicación y analytics. Los precios y las fechas están en pricing.js; las claves, en las variables de Vercel
+ * (ver docs/payments.md). `activeCampaign` queda solo por si vuelve el formulario de preinscripción (form.js).
  */
 export const CONFIG = {
-  registration: {
-    // Planes de pago (hoy uno solo). Cada uno va a su propio link de Vivenu (evento o tipo de ticket).
-    //  - vivenuUrl vacío → ese plan se muestra pero el botón queda deshabilitado ("Registration opens soon").
-    //  - price: número en USD (sin tax) o null → muestra "Price coming soon".
-    //  - savingsPct: descuento del pago anual sobre pagar mes a mes (lo define Paulo). null = no se muestra.
-    // El primero de la lista es el que viene elegido. Con un solo plan no se muestra el selector.
-    currency: 'USD',
-    // Solo en estos dominios el botón va a la venta real. En cualquier otro (preview de Vercel, dev, localhost) va al
-    // checkout de prueba (vivenuTestUrl).
-    productionHosts: ['soccer-school.portstluciesc.com'],
-    plans: [
-      {
-        // Único plan (club, 2026-12-22): $250 cada 4 meses, cobro recurrente (suscripción de Vivenu "PSLSC Soccer School",
-        // sub_plan_6b2ae591cf5f56b2a7803274, cada 4 meses con la tarjeta guardada). El precio puede cambiar.
-        id: 'program-4m',
-        label: 'Soccer School',
-        detail: 'Billed every 4 months · Train 3 times a week',
-        price: 250,
-        priceSuffix: ' / 4 months',
-        savingsPct: null,
-        vivenuUrl: 'https://tickets.portstluciesc.com/event/pslsc-soccer-school-duu9hu',
-        // Checkout de prueba de Vivenu ("Test checkout", modo preview): se usa fuera de productionHosts.
-        vivenuTestUrl: 'https://tickets.portstluciesc.com/checkout/test-do-not-buy-pslsc-soccer-school-0ose74?testing=true&lang=en',
-      },
-    ],
-  },
   location: {
     name: 'The Farm',
     address: '',     // ej. '1234 SW Example Rd, Port St. Lucie, FL 34987' — a confirmar

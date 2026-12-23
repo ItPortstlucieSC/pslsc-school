@@ -1,0 +1,232 @@
+/**
+ * Inscripción (/register): 1) datos del padre y de cada chico, 2) forma de pago y PayPal.
+ * Los precios salen de pricing.js y los vuelve a calcular el servidor.
+ */
+import { CONFIG } from './config.js';
+import { initAnalytics, track } from './analytics.js';
+import { readUtms } from './form.js';
+import { PROGRAM, PLANS, quote, acceptanceText } from './pricing.js';
+import { planCard } from './plans.js';
+import { api, confirmPayment, mountPayPal } from './checkout.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const form = $('[data-step="details"]');
+const payment = $('[data-step="payment"]');
+const childrenBox = $('[data-children]');
+const plansBox = $('[data-plans]');
+const accept = $('[data-accept]');
+
+// Referencia del último pago empezado: si el padre cierra o recarga, se puede saber si quedó pago.
+const REF_KEY = 'pslsc-school-ref';
+const store = {
+  get() { try { return localStorage.getItem(REF_KEY); } catch { return null; } },
+  set(v) { try { localStorage.setItem(REF_KEY, v); } catch { /* modo privado */ } },
+};
+const confirmationUrl = (ref) => `/confirmation?ref=${encodeURIComponent(ref)}`;
+
+let reference = null;
+
+/* ---------- Chicos ---------- */
+
+const childBlocks = () => [...childrenBox.querySelectorAll('[data-child]')];
+
+function refreshChildren() {
+  const blocks = childBlocks();
+  blocks.forEach((block, i) => {
+    $('[data-child-title]', block).textContent = blocks.length > 1 ? `Child ${i + 1}` : 'Child';
+    $('[data-remove]', block).hidden = blocks.length === 1;
+    block.querySelectorAll('[data-name]').forEach((input) => {
+      input.id = `child-${i}-${input.dataset.name}`;
+      input.previousElementSibling.htmlFor = input.id;
+    });
+  });
+  $('[data-add-child]').hidden = blocks.length >= PROGRAM.maxChildren;
+}
+
+function addChild(focus = false) {
+  const block = $('[data-child-template]').content.cloneNode(true);
+  $('[data-name="size"]', block).append(...PROGRAM.sizes.map((s) => new Option(s, s)));
+  childrenBox.append(block);
+  refreshChildren();
+  if (focus) $('[data-name="firstName"]', childBlocks().at(-1)).focus();
+}
+
+/* ---------- Paso 1 ---------- */
+
+function readForm() {
+  const v = (name) => form.elements[name].value.trim();
+  return {
+    parent: { firstName: v('firstName'), lastName: v('lastName'), email: v('email'), phone: v('phone') },
+    zip: v('zip'),
+    children: childBlocks().map((b) => Object.fromEntries([...b.querySelectorAll('[data-name]')].map((i) => [i.dataset.name, i.value.trim()]))),
+    consent: { parentOrGuardian: form.elements.guardian.checked },
+    utm: readUtms(window.location.search),
+    company: form.elements.company.value,
+  };
+}
+
+/** El input que corresponde a un campo del servidor ('parent.email', 'children[1].size', ...). */
+function inputFor(field = '') {
+  const child = /^children\[(\d+)\]\.(\w+)$/.exec(field);
+  if (child) return $(`[data-name="${child[2]}"]`, childBlocks()[Number(child[1])]);
+  if (field === 'consent.parentOrGuardian') return form.elements.guardian;
+  return form.elements[field.replace('parent.', '')] || null;
+}
+
+function showMessage(sel, text, state = '') {
+  const el = $(sel);
+  el.textContent = text || '';
+  el.dataset.state = state;
+}
+
+function clearFieldError(input) {
+  input.removeAttribute('aria-invalid');
+  input.removeAttribute('aria-describedby');
+  $('#field-error')?.remove();
+}
+
+/** Muestra el error al lado del campo y lo enfoca. Si no es de un campo, va arriba del botón. */
+function showFieldError(field, message) {
+  const input = inputFor(field);
+  if (!(input instanceof Element)) { showMessage('[data-form-msg]', message, 'err'); return; }
+  const error = Object.assign(document.createElement('p'), { id: 'field-error', className: 'msg', textContent: message });
+  error.dataset.state = 'err';
+  (input.type === 'checkbox' ? input.closest('label') : input).after(error);
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', 'field-error');
+  input.focus();
+}
+
+/** Primer campo vacío en orden. El detalle (formatos, edades) lo valida el servidor. */
+function firstEmpty(data) {
+  const parent = Object.entries(data.parent).find(([, v]) => !v);
+  if (parent) return `parent.${parent[0]}`;
+  if (!data.zip) return 'zip';
+  for (const [i, c] of data.children.entries()) {
+    const empty = Object.entries(c).find(([, v]) => !v);
+    if (empty) return `children[${i}].${empty[0]}`;
+  }
+  return data.consent.parentOrGuardian ? null : 'consent.parentOrGuardian';
+}
+
+async function submitDetails(event) {
+  event.preventDefault();
+  form.querySelectorAll('[aria-invalid]').forEach(clearFieldError);
+  showMessage('[data-form-msg]', '');
+  const data = readForm();
+  const empty = firstEmpty(data);
+  if (empty) {
+    showFieldError(empty, empty.startsWith('consent') ? 'Please confirm you’re the parent or legal guardian.' : 'Please complete this field.');
+    return;
+  }
+  const button = $('[data-continue]');
+  button.disabled = true;
+  button.textContent = 'Saving…';
+  const out = await api('/api/registration', data);
+  button.disabled = false;
+  button.textContent = 'Continue to payment';
+  if (!out.ok) {
+    showFieldError(out.field, out.message || 'Something went wrong. Please try again.');
+    return;
+  }
+  reference = out.reference;
+  $('[data-summary]').textContent = `${data.children.map((c) => `${c.firstName} ${c.lastName}`).join(', ')} · ${data.parent.email}`;
+  showPayment();
+}
+
+/* ---------- Paso 2 ---------- */
+
+const selectedPlan = () => $('input:checked', plansBox)?.value;
+const currentQuote = () => quote(selectedPlan(), childBlocks().length);
+
+function getCheckout() {
+  const q = currentQuote();
+  if (!q || !accept.checked) return null;
+  return { reference, plan: q.plan, accepted: true, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
+}
+
+function showPayment() {
+  const wanted = selectedPlan() || new URLSearchParams(window.location.search).get('plan');
+  const quotes = PLANS.map((p) => quote(p, childBlocks().length)).filter(Boolean);
+  const chosen = quotes.some((q) => q.plan === wanted) ? wanted : quotes[0]?.plan;
+  plansBox.querySelectorAll('.plan').forEach((el) => el.remove());
+  plansBox.append(...quotes.map((q) => planCard(q, { checked: q.plan === chosen })));
+  form.hidden = true;
+  payment.hidden = false;
+  $('#pay-title').focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+  selectPlan();
+}
+
+let mounting = 0;
+let unmount = null;
+
+/** Cambiar de opción cambia el texto que se acepta, así que hay que volver a tildarlo. */
+async function selectPlan() {
+  accept.checked = false;
+  $('[data-terms]').textContent = acceptanceText(currentQuote());
+  showMessage('[data-pay-msg]', '');
+  const turn = mounting += 1;
+  await unmount?.();
+  unmount = null;
+  const container = $('[data-paypal]');
+  container.replaceChildren(Object.assign(document.createElement('p'), { className: 'paypal__loading', textContent: 'Loading PayPal…' }));
+  const slot = document.createElement('div');
+  try {
+    const close = await mountPayPal({
+      plan: selectedPlan(),
+      container: slot,
+      getCheckout,
+      onStarted: (ref) => {
+        reference = ref;
+        store.set(ref);
+        const q = currentQuote();
+        track('InitiateCheckout', 'begin_checkout', { cents: q.totalCents, name: PROGRAM.label });
+      },
+      onApproved: (ref) => window.location.assign(confirmationUrl(ref)),
+      onMessage: (text, state) => showMessage('[data-pay-msg]', text, state),
+      beforeRender: () => { if (turn === mounting) container.replaceChildren(slot); },
+    });
+    if (turn !== mounting) close(); else unmount = close;
+  } catch (err) {
+    console.error('[school-register]', err);
+    if (turn !== mounting) return;
+    container.replaceChildren();
+    showMessage('[data-pay-msg]', 'Payments are not available right now. Your details are saved. Please try again in a few minutes.', 'err');
+  }
+}
+
+/* ---------- Arranque ---------- */
+
+/** Si volvió después de pagar (cerró la pestaña, se cortó internet), lo lleva a su confirmación. */
+async function recover() {
+  const ref = store.get();
+  if (!ref) return;
+  const out = await confirmPayment(ref);
+  if (!out.ok || !['enrolled', 'review'].includes(out.state)) return;
+  const box = $('[data-recover]');
+  const link = Object.assign(document.createElement('a'), { href: confirmationUrl(ref), textContent: 'See your confirmation' });
+  box.replaceChildren('You already have a registration on this device. ', link, '. Use the form below only to add another child.');
+  box.hidden = false;
+}
+
+$('[data-season]').textContent = `${PROGRAM.label} · ${PROGRAM.season}`;
+addChild();
+if (!quote('full', 1)) {
+  form.replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Registration for this period is closed.' }));
+} else {
+  form.addEventListener('submit', submitDetails);
+  form.addEventListener('input', (event) => { if (event.target.hasAttribute('aria-invalid')) clearFieldError(event.target); });
+  $('[data-add-child]').addEventListener('click', () => addChild(true));
+  childrenBox.addEventListener('click', (event) => {
+    const remove = event.target.closest('[data-remove]');
+    if (!remove) return;
+    remove.closest('[data-child]').remove();
+    refreshChildren();
+    $('[data-add-child]').focus();
+  });
+  $('[data-edit]').addEventListener('click', () => { payment.hidden = true; form.hidden = false; form.elements.firstName.focus(); });
+  plansBox.addEventListener('change', selectPlan);
+  recover();
+}
+initAnalytics(CONFIG.analytics);

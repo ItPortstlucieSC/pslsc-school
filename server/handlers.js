@@ -1,0 +1,462 @@
+/**
+ * Lógica de los endpoints de la Soccer School. Cada handler recibe un Request y devuelve un Response; las dependencias
+ * (config, PayPal, base, ActiveCampaign, reloj) se inyectan para poder testear sin red.
+ *
+ * Flujo:
+ *   1. POST /api/registration       valida el formulario, lo guarda (pending) y lo manda a ActiveCampaign.
+ *   2. POST /api/checkout/create    calcula el monto EN EL SERVIDOR y crea en PayPal la orden (pago único) o la
+ *                                   suscripción finita (matrícula + cuotas).
+ *   3. El padre paga en la ventana de PayPal, sin salir de la página.
+ *   4. POST /api/checkout/confirm   el servidor le pregunta a PayPal si cobró. Es la ÚNICA forma de que la página diga
+ *                                   "confirmado". Se puede llamar las veces que haga falta.
+ *   5. POST /api/paypal/webhook     PayPal avisa por su cuenta: cubre al padre que cerró la página, las cuotas
+ *                                   siguientes, los rechazos y los reembolsos.
+ *   6. GET  /api/cron/reconcile     una vez por día revisa contra PayPal lo que haya quedado a medias.
+ * Los pasos 4, 5 y 6 usan la misma función, settle().
+ */
+
+import { HttpError, json, errorResponse, corsHeaders, readJsonObject, readText, requireMethod, clientIp, safeEqual } from './http.js';
+import { validateRegistration, validateCheckout, ValidationError, childKey, isUuid, isPayPalId, isSubscriptionId } from './validate.js';
+import { quote, acceptanceText, floridaDate, PROGRAM } from '../pricing.js';
+import { valueToCents } from './money.js';
+import { PayPalError, extractCapture } from './paypal.js';
+import { log, errInfo, maskEmail } from './log.js';
+
+const MAX_BODY = 16 * 1024;
+const MAX_WEBHOOK_BODY = 256 * 1024;
+const HOUR = 3600_000;
+
+// Límites por IP y por mail. Generosos para una familia real, cortos para un script.
+const LIMITS = {
+  formPerIp: [20, 10 * 60],
+  formPerEmail: [8, 60 * 60],
+  createPerIp: [30, 10 * 60],
+  confirmPerIp: [120, 10 * 60],   // la página consulta cada pocos segundos mientras PayPal procesa
+};
+
+const ENROLLED = ['active', 'paid', 'past_due'];
+const PAYPAL_DOWN = 'We could not start the payment. You have not been charged. Please try again.';
+
+async function enforceRateLimit(db, key, [limit, windowSec]) {
+  let allowed = true;
+  try {
+    allowed = await db.rateLimit(key, limit, windowSec);
+  } catch (err) {
+    // Si el rate limit falla, se deja pasar (no se corta el cobro por esto) pero queda en los logs.
+    log.warn('rate_limit_unavailable', errInfo(err));
+    return;
+  }
+  if (allowed === false) throw new HttpError(429, 'RATE_LIMITED', 'Too many attempts. Please wait a few minutes and try again.');
+}
+
+async function verifyTurnstile(secret, token, ip, fetchImpl = fetch) {
+  if (!token) return false;
+  const body = new URLSearchParams({ secret, response: token, remoteip: ip });
+  const res = await fetchImpl('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
+  const data = await res.json().catch(() => null);
+  return data?.success === true;
+}
+
+function asHttpError(err) {
+  return err instanceof ValidationError ? new HttpError(400, 'VALIDATION', err.message, { field: err.field }) : err;
+}
+
+/** Corre un handler público: método, origen, rate limit por IP y errores controlados. */
+async function publicPost(request, deps, name, limit, fn) {
+  let cors = {};
+  try {
+    requireMethod(request, 'POST');
+    cors = corsHeaders(request, deps.config.allowedOrigins);
+    const ip = clientIp(request);
+    await enforceRateLimit(deps.db, `${name}:ip:${ip}`, limit);
+    const [status, body] = await fn(ip);
+    return json(status, { ok: true, ...body }, cors);
+  } catch (e) {
+    const err = asHttpError(e);
+    if (!(err instanceof HttpError)) log.error(`${name}_failed`, errInfo(err));
+    return errorResponse(err, cors);
+  }
+}
+
+/** Un chico que ya tiene lugar no se vuelve a inscribir ni a cobrar. */
+async function rejectIfEnrolled(db, email, children) {
+  const taken = new Set((await db.listEnrolled(email)).flatMap((r) => r.children.map(childKey)));
+  const dup = children.find((c) => taken.has(childKey(c)));
+  if (dup) throw new HttpError(409, 'ALREADY_ENROLLED', `${dup.firstName} is already enrolled with this email, so there is nothing else to pay. Check your inbox for the confirmation.`);
+}
+
+/** Manda el estado actual a ActiveCampaign. Nunca lanza: si falla, lo reintenta el cron. */
+function syncToActiveCampaign(registrationId, deps) {
+  if (!deps.activeCampaign) return undefined;
+  const run = runSync(registrationId, deps);
+  // En Vercel sigue corriendo después de responder: el padre no espera a ActiveCampaign.
+  return deps.background ? deps.background(run) : run;
+}
+
+async function runSync(registrationId, { db, activeCampaign }) {
+  try {
+    const reg = await db.getById(registrationId);
+    if (!reg || reg.ac_synced_status === reg.status || ['expired', 'failed'].includes(reg.status)) return;
+    const others = (await db.listEnrolled(reg.parent_email)).filter((r) => r.id !== reg.id);
+    // Un formulario nuevo sin pagar no pisa en AC a un padre que ya tiene chicos inscriptos.
+    if (reg.status === 'pending' && others.length) return;
+    await activeCampaign.sync(reg, [...others.flatMap((r) => r.children), ...reg.children]);
+    await db.setSynced(reg.id, reg.status);
+  } catch (err) {
+    log.error('ac_sync_failed', { registrationId, ...errInfo(err) });
+  }
+}
+
+/* ------------------------------------------------------------------ 0. datos públicos para el SDK */
+
+export function handleConfig(_request, { config }) {
+  return json(200, { ok: true, env: config.paypal.env, clientId: config.paypal.clientId });
+}
+
+/* ------------------------------------------------------------------ 1. formulario */
+
+export function handleRegistration(request, deps) {
+  const { config, db } = deps;
+  return publicPost(request, deps, 'form', LIMITS.formPerIp, async (ip) => {
+    const today = floridaDate(deps.now());
+    const form = validateRegistration(await readJsonObject(request, MAX_BODY), { today });
+    await enforceRateLimit(db, `form:email:${form.parent.email}`, LIMITS.formPerEmail);
+    if (config.turnstileSecret && !(await verifyTurnstile(config.turnstileSecret, form.turnstileToken, ip, deps.fetchImpl))) {
+      throw new HttpError(400, 'BOT_CHECK', 'Please complete the verification and try again.');
+    }
+    if (!quote('full', form.children.length, today)) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
+    await rejectIfEnrolled(db, form.parent.email, form.children);
+
+    const reg = await db.insertRegistration({
+      program: PROGRAM.id,
+      parent_first_name: form.parent.firstName,
+      parent_last_name: form.parent.lastName,
+      parent_email: form.parent.email,
+      parent_phone: form.parent.phone,
+      zip: form.zip,
+      children: form.children,
+      consent: { ...form.consent, at: new Date(deps.now()).toISOString(), ip },
+      utm: form.utm,
+      client_ip: ip,
+      user_agent: (request.headers.get('user-agent') || '').slice(0, 300),
+    });
+    log.info('form_submitted', { registrationId: reg.id, children: form.children.length, email: maskEmail(form.parent.email) });
+    await syncToActiveCampaign(reg.id, deps);
+    return [200, { reference: reg.id }];
+  });
+}
+
+/* ------------------------------------------------------------------ 2. crear el pago */
+
+async function installmentPlanId(deps) {
+  const { config, db, paypal } = deps;
+  const key = `${config.paypal.env}-${config.paypal.clientId.slice(0, 16)}-${PROGRAM.id}`;
+  const saved = await db.getSetting(`paypal_plan:${key}`);
+  if (saved) return saved;
+  const { installments: i } = PROGRAM.terms.find((t) => t.installments);
+  const plan = await paypal.createInstallmentPlan({
+    key, name: PROGRAM.label, enrollmentCents: i.enrollmentCents, installmentCents: i.amountCents, count: i.count, currency: PROGRAM.currency,
+  });
+  return db.initSetting(`paypal_plan:${key}`, plan.id);
+}
+
+export function handleCreate(request, deps) {
+  const { config, db, paypal } = deps;
+  return publicPost(request, deps, 'create', LIMITS.createPerIp, async (ip) => {
+    const { reference, plan, quoted } = validateCheckout(await readJsonObject(request, 1024));
+    let reg = await db.getById(reference);
+    if (!reg) throw new HttpError(404, 'NOT_FOUND', 'Please fill in the form again.');
+    if (ENROLLED.includes(reg.status)) throw new HttpError(409, 'ALREADY_ENROLLED', 'This registration is already paid.');
+    if (config.paypal.env === 'live' && !PROGRAM.liveReady) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
+
+    const price = quote(plan, reg.children.length, floridaDate(deps.now()));
+    if (!price) throw new HttpError(400, 'PLAN_UNAVAILABLE', 'This payment option is not available right now. Please choose another one.');
+    if (price.dueTodayCents !== quoted.dueTodayCents || price.totalCents !== quoted.totalCents) {
+      throw new HttpError(409, 'PRICE_CHANGED', 'The price was updated. Please reload the page and review it before paying.');
+    }
+    await rejectIfEnrolled(db, reg.parent_email, reg.children);
+
+    // Una inscripción tiene un solo pago de PayPal. Si ya empezó otro (cerró la ventana, cambió de plan), sigue en una copia.
+    if (reg.status !== 'pending' || reg.paypal_order_id || reg.paypal_subscription_id) {
+      const { program, parent_first_name, parent_last_name, parent_email, parent_phone, zip, children, consent, utm, client_ip, user_agent } = reg;
+      reg = await db.insertRegistration({ program, parent_first_name, parent_last_name, parent_email, parent_phone, zip, children, consent, utm, client_ip, user_agent, ac_synced_status: reg.ac_synced_status === 'pending' ? 'pending' : null });
+    }
+    reg = await db.setPlan(reg.id, {
+      plan, currency: price.currency, amount_cents: price.dueTodayCents, total_cents: price.totalCents,
+      installment_cents: price.installmentCents, installment_count: price.installmentCount,
+      consent: { ...reg.consent, payment: acceptanceText(price), paymentAt: new Date(deps.now()).toISOString(), paymentIp: ip },
+    });
+    if (!reg) throw new HttpError(409, 'CONFLICT', PAYPAL_DOWN);
+
+    const origin = request.headers.get('origin') || config.allowedOrigins[0];
+    let created;
+    try {
+      created = plan === 'full'
+        ? await paypal.createOrder({
+          registrationId: reg.id, amountCents: price.dueTodayCents, currency: price.currency, origin,
+          description: `${PROGRAM.label} ${PROGRAM.season}`,
+        })
+        : await paypal.createSubscription({
+          registrationId: reg.id, planId: await installmentPlanId(deps), enrollmentCents: price.dueTodayCents,
+          installmentCents: price.installmentCents, count: price.installmentCount, currency: price.currency,
+          firstDate: price.installmentDates[0], origin,
+          subscriber: { firstName: reg.parent_first_name, lastName: reg.parent_last_name, email: reg.parent_email },
+        });
+    } catch (err) {
+      log.error('paypal_create_failed', { registrationId: reg.id, plan, ...errInfo(err) });
+      throw new HttpError(502, 'PAYPAL_UNAVAILABLE', PAYPAL_DOWN);
+    }
+    const valid = plan === 'full' ? isPayPalId(created?.id) : isSubscriptionId(created?.id);
+    const attached = valid && await db.attachPayPal(reg.id, plan === 'full' ? 'paypal_order_id' : 'paypal_subscription_id', created.id);
+    if (!attached) {
+      log.error('paypal_attach_failed', { registrationId: reg.id, plan });
+      throw new HttpError(502, 'PAYPAL_UNAVAILABLE', PAYPAL_DOWN);
+    }
+    log.info('checkout_created', { registrationId: reg.id, plan, paypalId: created.id, dueTodayCents: price.dueTodayCents });
+    return [200, { reference: reg.id, paypalId: created.id }];
+  });
+}
+
+/* ------------------------------------------------------------------ 3. ¿PayPal cobró? (común a confirm, webhook y cron) */
+
+/** Guarda un cobro que confirmó PayPal. El monto lo valida la función SQL contra lo cotizado. */
+async function recordPayment(reg, { id, value, currency }, source, deps) {
+  const amountCents = valueToCents(value);
+  if (typeof id !== 'string' || !id || amountCents === null) throw new Error('Cobro de PayPal con formato inesperado');
+  const out = await deps.db.recordPayment({ registrationId: reg.id, paypalId: id, amountCents, currency, source });
+  const level = ['recorded', 'duplicate'].includes(out.result) ? 'info' : 'error';
+  log[level]('payment', { registrationId: reg.id, paypalId: id, amountCents, source, ...out });
+  return out.status || reg.status;
+}
+
+async function settleOrder(reg, source, deps) {
+  const { paypal, db } = deps;
+  let order = await paypal.getOrder(reg.paypal_order_id);
+  if (order.status === 'APPROVED') {
+    try {
+      order = await paypal.captureOrder(reg.paypal_order_id, `capture-${reg.id}`);
+    } catch (err) {
+      if (!(err instanceof PayPalError && err.paypalIssue === 'ORDER_ALREADY_CAPTURED')) throw err;
+      order = await paypal.getOrder(reg.paypal_order_id);
+    }
+  }
+  const capture = extractCapture(order);
+  if (!capture || capture.status === 'PENDING') return reg.status;   // todavía no cobró
+  if (capture.customId !== reg.id) throw new Error('La orden de PayPal es de otra inscripción');
+  if (['DECLINED', 'FAILED'].includes(capture.status)) {
+    return (await db.setStatus({ registrationId: reg.id, from: ['pending'], to: 'failed', source, payload: { captureId: capture.id } })).status;
+  }
+  return recordPayment(reg, capture, source, deps);
+}
+
+async function settleSubscription(reg, source, deps) {
+  const { paypal, db } = deps;
+  const sub = await paypal.getSubscription(reg.paypal_subscription_id);
+  if (sub.custom_id !== reg.id) throw new Error('La suscripción de PayPal es de otra inscripción');
+  if (sub.status === 'APPROVAL_PENDING' || sub.status === 'APPROVED') return reg.status;
+  const now = deps.now();
+  const payments = await paypal.listSubscriptionPayments(sub.id, Date.parse(reg.created_at) - 24 * HOUR, now + 24 * HOUR);
+  let { status } = reg;
+  // De la más vieja a la más nueva: la primera es la matrícula.
+  const done = payments.filter((x) => x.status === 'COMPLETED').sort((a, b) => a.time.localeCompare(b.time));
+  for (const p of done) status = await recordPayment({ ...reg, status }, p, source, deps);
+  if (sub.status === 'CANCELLED' && ['pending', 'expired'].includes(status)) {   // no se pudo cobrar la matrícula
+    return (await db.setStatus({ registrationId: reg.id, from: ['pending', 'expired'], to: 'failed', source, payload: { subscription: sub.status } })).status;
+  }
+  if (['CANCELLED', 'SUSPENDED'].includes(sub.status) && status !== 'paid') {
+    const to = sub.status === 'SUSPENDED' ? 'past_due' : 'cancelled';
+    const from = to === 'past_due' ? ['active'] : ['active', 'past_due'];
+    const out = await db.setStatus({ registrationId: reg.id, from, to, source, payload: { subscription: sub.status } });
+    status = out.status || status;
+  }
+  return status;
+}
+
+/** Pone la inscripción al día con lo que dice PayPal y avisa a ActiveCampaign. Devuelve el estado. */
+export async function settle(reg, source, deps) {
+  if (!['pending', 'active', 'past_due', 'expired', 'cancelled'].includes(reg.status)) return reg.status;
+  if (!reg.paypal_order_id && !reg.paypal_subscription_id) return reg.status;
+  const status = await (reg.paypal_order_id ? settleOrder : settleSubscription)(reg, source, deps);
+  if (status !== reg.ac_synced_status) await syncToActiveCampaign(reg.id, deps);
+  return status;
+}
+
+/* ------------------------------------------------------------------ 4. confirmar (desde el navegador) */
+
+export function handleConfirm(request, deps) {
+  const { db } = deps;
+  return publicPost(request, deps, 'confirm', LIMITS.confirmPerIp, async () => {
+    const body = await readJsonObject(request, 1024);
+    if (!isUuid(body.reference) || Object.keys(body).length !== 1) throw new HttpError(400, 'VALIDATION', 'Invalid reference.');
+    const reg = await db.getById(body.reference);
+    if (!reg) throw new HttpError(404, 'NOT_FOUND', 'We could not find this registration.');
+    let { status } = reg;
+    if (!ENROLLED.includes(status)) {
+      try {
+        status = await settle(reg, 'confirm', deps);
+      } catch (err) {
+        if (err instanceof PayPalError && err.paypalIssue === 'INSTRUMENT_DECLINED') {
+          // El SDK de PayPal reacciona a este código reabriendo la ventana para elegir otro medio de pago.
+          throw new HttpError(402, 'INSTRUMENT_DECLINED', 'Your payment method was declined. Please try another one.');
+        }
+        log.error('confirm_failed', { registrationId: reg.id, ...errInfo(err) });
+        // Sin respuesta de PayPal no se afirma nada: la página sigue consultando y el webhook lo cierra igual.
+      }
+    }
+    // Hacia afuera, tres respuestas. Nunca datos personales.
+    const state = ENROLLED.includes(status) ? 'enrolled'
+      : status === 'pending' ? 'processing'
+        : status === 'review' ? 'review' : 'not_paid';
+    return [200, {
+      state, reference: reg.id, plan: reg.plan, currency: reg.currency, children: reg.children.length,
+      dueTodayCents: reg.amount_cents, totalCents: reg.total_cents, terms: reg.consent?.payment || null,
+    }];
+  });
+}
+
+/* ------------------------------------------------------------------ 5. webhook de PayPal */
+
+export async function handleWebhook(request, deps) {
+  const { db, paypal } = deps;
+  try {
+    requireMethod(request, 'POST');
+    const raw = await readText(request, MAX_WEBHOOK_BODY);
+    let event;
+    try { event = JSON.parse(raw); } catch { throw new HttpError(400, 'INVALID_JSON', 'Invalid JSON.'); }
+    if (!event || typeof event.id !== 'string' || typeof event.event_type !== 'string' || event.id.length > 100) {
+      throw new HttpError(400, 'INVALID_EVENT', 'Invalid event.');
+    }
+
+    // 1) Firma: si PayPal no confirma que el evento es suyo, no se toca nada.
+    let verified = false;
+    try {
+      verified = await paypal.verifyWebhook(request.headers, event);
+    } catch (err) {
+      log.error('webhook_verify_error', errInfo(err));
+      throw new HttpError(503, 'VERIFY_UNAVAILABLE', 'Try again later.');   // PayPal reintenta
+    }
+    if (!verified) {
+      log.warn('webhook_bad_signature', { eventId: event.id.slice(0, 64), type: event.event_type.slice(0, 64) });
+      throw new HttpError(400, 'BAD_SIGNATURE', 'Invalid signature.');
+    }
+
+    // 2) Idempotencia: cada evento se procesa una sola vez hasta el final.
+    const state = await db.webhookBegin(event.id, event.event_type);
+    if (state === 'done') return json(200, { ok: true, duplicate: true });
+
+    await processWebhookEvent(event, deps);
+    await db.webhookDone(event.id);
+    return json(200, { ok: true });
+  } catch (err) {
+    if (!(err instanceof HttpError)) log.error('webhook_failed', errInfo(err));
+    // 5xx => PayPal reintenta más tarde (el procesamiento es idempotente).
+    return errorResponse(err);
+  }
+}
+
+async function processWebhookEvent(event, deps) {
+  const { db } = deps;
+  const r = event.resource || {};
+  const settleFound = async (reg) => {
+    if (!reg) { log.warn('webhook_unknown', { type: event.event_type, id: String(r.id).slice(0, 40) }); return; }
+    try {
+      await settle(reg, 'webhook', deps);
+    } catch (err) {
+      // Tarjeta rechazada: no hay nada que reintentar, el padre elige otra en la ventana de PayPal.
+      if (!(err instanceof PayPalError && err.paypalIssue === 'INSTRUMENT_DECLINED')) throw err;
+    }
+  };
+  switch (event.event_type) {
+    case 'CHECKOUT.ORDER.APPROVED':
+      if (isPayPalId(r.id)) await settleFound(await db.getByOrderId(r.id));
+      return;
+    case 'PAYMENT.CAPTURE.COMPLETED':
+    case 'PAYMENT.CAPTURE.DENIED':
+    case 'PAYMENT.CAPTURE.DECLINED': {
+      const orderId = r.supplementary_data?.related_ids?.order_id;
+      if (isPayPalId(orderId)) await settleFound(await db.getByOrderId(orderId));
+      return;
+    }
+    case 'PAYMENT.SALE.COMPLETED': {   // matrícula o cuota de una suscripción
+      if (!isSubscriptionId(r.billing_agreement_id)) return;
+      const reg = await db.getBySubscriptionId(r.billing_agreement_id);
+      if (!reg) { await settleFound(null); return; }
+      // Se registra con el evento firmado: la lista de cobros de PayPal puede tardar en mostrarlo.
+      const status = await recordPayment(reg, { id: r.id, value: r.amount?.total, currency: r.amount?.currency }, 'webhook', deps);
+      if (status !== reg.ac_synced_status) await syncToActiveCampaign(reg.id, deps);
+      return;
+    }
+    case 'BILLING.SUBSCRIPTION.PAYMENT.FAILED': {
+      const reg = isSubscriptionId(r.id) ? await db.getBySubscriptionId(r.id) : null;
+      if (!reg) return;
+      await db.setStatus({ registrationId: reg.id, from: ['active'], to: 'past_due', source: 'webhook', payload: { eventId: event.id } });
+      await syncToActiveCampaign(reg.id, deps);
+      return;
+    }
+    case 'BILLING.SUBSCRIPTION.ACTIVATED':
+    case 'BILLING.SUBSCRIPTION.CANCELLED':
+    case 'BILLING.SUBSCRIPTION.SUSPENDED':
+    case 'BILLING.SUBSCRIPTION.EXPIRED':
+      if (isSubscriptionId(r.id)) await settleFound(await db.getBySubscriptionId(r.id));
+      return;
+    case 'PAYMENT.CAPTURE.REFUNDED':
+    case 'PAYMENT.CAPTURE.REVERSED':
+    case 'PAYMENT.SALE.REFUNDED':
+    case 'PAYMENT.SALE.REVERSED': {
+      // En REFUNDED el recurso es el reembolso y apunta al cobro; en REVERSED es el cobro.
+      const reversed = event.event_type.endsWith('REVERSED');
+      const paypalId = reversed ? r.id : (r.sale_id || (r.links || []).find((l) => l.rel === 'up')?.href?.split('/').pop());
+      if (typeof paypalId !== 'string') return;
+      const out = await db.reversePayment({
+        paypalId, to: reversed ? 'reversed' : 'refunded', source: 'webhook',
+        amountCents: reversed ? null : valueToCents(String(r.amount?.value ?? r.amount?.total ?? '').replace('-', '')),
+      });
+      log.warn('payment_reversed', { paypalId, ...out });
+      if (out.registration_id) await syncToActiveCampaign(out.registration_id, deps);
+      return;
+    }
+    default:
+      return;   // otros eventos: se aceptan y se ignoran
+  }
+}
+
+/* ------------------------------------------------------------------ 6. conciliación (cron) */
+
+export async function handleReconcile(request, deps) {
+  const { config, db } = deps;
+  try {
+    if (!config.cronSecret) throw new HttpError(503, 'NOT_CONFIGURED', 'Not configured.');
+    const auth = request.headers.get('authorization') || '';
+    if (!safeEqual(auth, `Bearer ${config.cronSecret}`)) throw new HttpError(401, 'UNAUTHORIZED', 'Unauthorized.');
+
+    const nowMs = deps.now();
+    const summary = { checked: 0, updated: 0, expired: 0, synced: 0, errors: 0 };
+    const expire = async (reg, reason) => {
+      const out = await db.setStatus({ registrationId: reg.id, from: ['pending'], to: 'expired', source: 'reconcile', payload: { reason } });
+      if (out?.result === 'updated') summary.expired += 1;
+    };
+    for (const reg of await db.listUnsettled(new Date(nowMs - 15 * 60_000).toISOString())) {
+      summary.checked += 1;
+      try {
+        const status = await settle(reg, 'reconcile', deps);
+        if (status !== reg.status) summary.updated += 1;
+        // La ventana de PayPal se abrió y nunca se pagó.
+        else if (status === 'pending' && nowMs - Date.parse(reg.created_at) > 24 * HOUR) await expire(reg, 'never_approved');
+        else await db.touch(reg.id);   // al final de la cola: la próxima corrida empieza por las que no se revisaron
+      } catch (err) {
+        if (err instanceof PayPalError && err.status === 404) { await expire(reg, 'not_found'); continue; }
+        summary.errors += 1;
+        log.error('reconcile_item_failed', { registrationId: reg.id, ...errInfo(err) });
+      }
+    }
+    for (const reg of await db.listAbandoned(new Date(nowMs - 48 * HOUR).toISOString())) await expire(reg, 'form_only');
+    if (deps.activeCampaign) {
+      for (const reg of (await db.listUnsynced()).slice(0, 20)) { await syncToActiveCampaign(reg.id, deps); summary.synced += 1; }
+    }
+    log.info('reconcile_done', summary);
+    return json(200, { ok: true, ...summary });
+  } catch (err) {
+    if (!(err instanceof HttpError)) log.error('reconcile_failed', errInfo(err));
+    return errorResponse(err);
+  }
+}

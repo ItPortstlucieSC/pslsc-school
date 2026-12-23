@@ -19,7 +19,9 @@ Identidad: [`docs/soccer-school/`](docs/soccer-school/) (manual + fuentes del lo
 |---|---|
 | `index.html` | La página. Los textos que no son de la editora llevan `<!-- COPY: revisar -->`. |
 | `school.css` | Estilos. Tokens de marca en `:root`. Mobile-first, un breakpoint a 960px. |
-| `config.js` | **Lo único que hay que tocar** para conectar ActiveCampaign y analytics. |
+| `config.js` | Ubicación y analytics. |
+| `pricing.js` | **Precios, cuotas y fechas** de la inscripción. |
+| `register.html`, `confirmation.html`, `api/`, `server/` | Inscripción y pago con PayPal: ver [docs/payments.md](docs/payments.md). |
 | `form.js` | Lógica pura del form (UTM, validación, mapeo a AC). Tests: `node --test "tools/tests/*.test.mjs"`. |
 | `school.js` | Cableado del form (proxy a AC, estados, honeypot), analytics opcional, intro y movimiento (titulares palabra por palabra, ítems escalonados, FAQ animado). La coreografía está en `school.css`, sección "Movimiento". |
 | `assets/` | Generados con `python3 tools/school-assets.py` (logo aqua, og-image, íconos, escudo, ancla, fuentes). |

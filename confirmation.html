@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Registration status — PSLSC Soccer School</title>
+  <meta name="description" content="Status of your PSLSC Soccer School registration.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#FF0048">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="preload" href="/assets/fonts/Druk-Heavy.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/school.css">
+  <link rel="stylesheet" href="/register.css">
+  <script type="module" src="/confirmation.js"></script>
+</head>
+<body class="flow">
+  <header class="clubbar">
+    <a class="wrap" href="/">
+      <img src="/assets/crest-aqua-120.webp" width="120" height="128" alt="">
+      <div>
+        <p class="clubbar__name d">Port St. Lucie SC</p>
+        <p class="clubbar__city">Port St. Lucie, Florida</p>
+      </div>
+      <!-- COPY: revisar -->
+      <p class="clubbar__tag">Official<br>Soccer School</p>
+    </a>
+  </header>
+
+  <main class="flow__main">
+    <div class="wrap">
+      <!-- confirmation.js muestra uno solo de estos bloques, según lo que responde el servidor -->
+      <section class="card result" data-state="checking" role="status">
+        <div class="spinner" aria-hidden="true"></div>
+        <h1 class="result__title d">Confirming your payment</h1>
+        <p>This usually takes a few seconds. Please don’t pay again.</p>
+      </section>
+      <section class="card result" data-state="enrolled" hidden>
+        <h1 class="result__title d" tabindex="-1">You’re in!</h1>
+        <p class="result__lead">We received your payment and your registration is confirmed.</p>
+        <dl class="receipt">
+          <div><dt>Paid today</dt><dd data-paid></dd></div>
+          <div data-remaining-row><dt>Remaining</dt><dd data-remaining></dd></div>
+          <div><dt>Children</dt><dd data-children-count></dd></div>
+          <div><dt>Reference</dt><dd class="receipt__ref" data-reference></dd></div>
+        </dl>
+        <p class="legal" data-terms></p>
+        <p class="result__next">Classes start <strong data-start></strong>. We’ll email you the training location and schedule.</p>
+        <a class="btn" href="/">Back to the Soccer School</a>
+      </section>
+      <section class="card result" data-state="processing" hidden>
+        <h1 class="result__title d">Still processing</h1>
+        <p>PayPal hasn’t confirmed the payment yet. This page keeps checking, and it’s safe to close it: if the payment goes through, we’ll email you.</p>
+        <p><strong>Please don’t pay again.</strong></p>
+        <p class="legal">Reference: <span data-reference></span></p>
+      </section>
+      <section class="card result" data-state="not_paid" hidden>
+        <h1 class="result__title d">Payment not completed</h1>
+        <p>You have not been charged, and your place is not reserved yet.</p>
+        <a class="btn" href="/register">Try again</a>
+      </section>
+      <section class="card result" data-state="review" hidden>
+        <h1 class="result__title d">We’re reviewing your payment</h1>
+        <p>Something didn’t match and our team will check it. Please don’t pay again. We’ll contact you by email.</p>
+        <p class="legal">Reference: <span data-reference></span></p>
+      </section>
+      <section class="card result" data-state="unknown" hidden>
+        <h1 class="result__title d">We can’t find this registration</h1>
+        <p>Open the link from your registration again, or start a new one.</p>
+        <a class="btn" href="/register">Register</a>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
