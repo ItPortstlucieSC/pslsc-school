@@ -83,7 +83,13 @@
       <div class="cols">
         <div class="field"><label>First name</label><input class="input" data-name="firstName" maxlength="60" autocomplete="off"></div>
         <div class="field"><label>Last name</label><input class="input" data-name="lastName" maxlength="60" autocomplete="off"></div>
-        <div class="field"><label>Date of birth</label><input class="input" data-name="birthDate" type="date" autocomplete="off"></div>
+        <div class="field"><label>Date of birth</label>
+          <div class="dob" data-dob role="group" aria-label="Date of birth">
+            <select class="input" data-part="month" aria-label="Month"><option value="">Month</option></select>
+            <select class="input" data-part="day" aria-label="Day"><option value="">Day</option></select>
+            <select class="input" data-part="year" aria-label="Year"><option value="">Year</option></select>
+          </div>
+        </div>
         <div class="field"><label>Gender</label><select class="input" data-name="gender"><option value="">Choose one</option></select></div>
         <div class="field"><label>Clothing size</label><select class="input" data-name="size"><option value="">Choose a size</option></select></div>
       </div>

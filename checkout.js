@@ -39,7 +39,7 @@ function loadSdk(plan) {
     if (!config.ok) { config = null; throw new Error('config'); }
     const ns = `paypal_${plan}`;
     const params = new URLSearchParams({
-      'client-id': config.clientId, currency: 'USD', components: 'buttons', 'disable-funding': 'paylater,credit',
+      'client-id': config.clientId, currency: 'USD', locale: 'en_US', components: 'buttons', 'disable-funding': 'paylater,credit',
       ...(plan === 'full' ? { intent: 'capture' } : { intent: 'subscription', vault: 'true' }),
     });
     await new Promise((resolve, reject) => {

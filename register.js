@@ -39,12 +39,34 @@ function refreshChildren() {
       input.id = `child-${i}-${input.dataset.name}`;
       input.previousElementSibling.htmlFor = input.id;
     });
+    const dob = $('[data-dob]', block);
+    dob.firstElementChild.id = `child-${i}-birthDate`;
+    dob.previousElementSibling.htmlFor = dob.firstElementChild.id;
   });
   $('[data-add-child]').hidden = blocks.length >= PROGRAM.maxChildren;
 }
 
+const pad = (n) => String(n).padStart(2, '0');
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Mes / día / año, siempre en el orden de EE. UU. (un input de fecha lo ordena según el idioma del navegador). */
+function fillDob(dob) {
+  const [month, day, year] = dob.children;
+  const lastYear = new Date().getFullYear() - PROGRAM.minAge;
+  month.append(...MONTHS.map((m, i) => new Option(m, pad(i + 1))));
+  day.append(...Array.from({ length: 31 }, (_, i) => new Option(i + 1, pad(i + 1))));
+  year.append(...Array.from({ length: PROGRAM.maxAge - PROGRAM.minAge + 2 }, (_, i) => new Option(lastYear - i, lastYear - i)));
+}
+
+/** 'YYYY-MM-DD', o vacío si falta elegir algo. */
+function readDob(dob) {
+  const [month, day, year] = [...dob.children].map((s) => s.value);
+  return month && day && year ? `${year}-${month}-${day}` : '';
+}
+
 function addChild(focus = false) {
   const block = $('[data-child-template]').content.cloneNode(true);
+  fillDob($('[data-dob]', block));
   $('[data-name="gender"]', block).append(...PROGRAM.genders.map((g) => new Option(g, g)));
   $('[data-name="size"]', block).append(...PROGRAM.sizes.map((s) => new Option(s, s)));
   childrenBox.append(block);
@@ -59,7 +81,8 @@ function readForm() {
   return {
     parent: { firstName: v('firstName'), lastName: v('lastName'), email: v('email'), phone: v('phone') },
     zip: v('zip'),
-    children: childBlocks().map((b) => Object.fromEntries([...b.querySelectorAll('[data-name]')].map((i) => [i.dataset.name, i.value.trim()]))),
+    children: childBlocks().map((b) => Object.fromEntries([...b.querySelectorAll('[data-name], [data-dob]')]
+      .map((el) => (el.dataset.name ? [el.dataset.name, el.value.trim()] : ['birthDate', readDob(el)])))),
     consent: { parentOrGuardian: form.elements.guardian.checked },
     utm: readUtms(window.location.search),
     company: form.elements.company.value,
@@ -69,7 +92,12 @@ function readForm() {
 /** El input que corresponde a un campo del servidor ('parent.email', 'children[1].size', ...). */
 function inputFor(field = '') {
   const child = /^children\[(\d+)\]\.(\w+)$/.exec(field);
-  if (child) return $(`[data-name="${child[2]}"]`, childBlocks()[Number(child[1])]);
+  if (child) {
+    const block = childBlocks()[Number(child[1])];
+    if (child[2] !== 'birthDate') return $(`[data-name="${child[2]}"]`, block);
+    const parts = [...$('[data-dob]', block).children];
+    return parts.find((s) => !s.value) || parts[2];
+  }
   if (field === 'consent.parentOrGuardian') return form.elements.guardian;
   return form.elements[field.replace('parent.', '')] || null;
 }
@@ -92,7 +120,7 @@ function showFieldError(field, message) {
   if (!(input instanceof Element)) { showMessage('[data-form-msg]', message, 'err'); return; }
   const error = Object.assign(document.createElement('p'), { id: 'field-error', className: 'msg', textContent: message });
   error.dataset.state = 'err';
-  (input.type === 'checkbox' ? input.closest('label') : input).after(error);
+  (input.type === 'checkbox' ? input.closest('label') : input.closest('[data-dob]') || input).after(error);
   input.setAttribute('aria-invalid', 'true');
   input.setAttribute('aria-describedby', 'field-error');
   input.focus();
@@ -217,7 +245,10 @@ if (!quote('full', 1)) {
   form.replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Registration for this period is closed.' }));
 } else {
   form.addEventListener('submit', submitDetails);
-  form.addEventListener('input', (event) => { if (event.target.hasAttribute('aria-invalid')) clearFieldError(event.target); });
+  form.addEventListener('input', ({ target }) => {
+    const invalid = target.closest('[data-dob]')?.querySelector('[aria-invalid]') || target;
+    if (invalid.hasAttribute('aria-invalid')) clearFieldError(invalid);
+  });
   $('[data-add-child]').addEventListener('click', () => addChild(true));
   childrenBox.addEventListener('click', (event) => {
     const remove = event.target.closest('[data-remove]');

@@ -67,13 +67,16 @@ export function contactFields(reg, children) {
   return out;
 }
 
+/** '2018-05-10' -> '05/10/2018' (mes/día/año). */
+const usDate = (iso) => iso.replace(/^(\d+)-(\d+)-(\d+)$/, '$2/$3/$1');
+
 export function noteText(reg, test) {
   return [
     `${test ? '[TEST] ' : ''}Soccer School: ${STATUS_LABEL[reg.status] || reg.status}`,
     `Reference: ${reg.id}`,
     reg.plan ? `Plan: ${PLAN_LABEL[reg.plan]}. Paid ${money(reg.paid_cents)} of ${money(reg.total_cents)}` : null,
     `Parent: ${reg.parent_first_name} ${reg.parent_last_name}, ${reg.parent_phone || 'no phone'}, ZIP ${reg.zip}`,
-    ...reg.children.map((c) => `Child: ${c.firstName} ${c.lastName}, born ${c.birthDate}, ${c.gender}, size ${c.size}`),
+    ...reg.children.map((c) => `Child: ${c.firstName} ${c.lastName}, born ${usDate(c.birthDate)}, ${c.gender}, size ${c.size}`),
   ].filter(Boolean).join('\n');
 }
 

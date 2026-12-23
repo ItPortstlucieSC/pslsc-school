@@ -114,7 +114,7 @@ export function createPayPal({ baseUrl, clientId, clientSecret, webhookId, fetch
             amount: { currency_code: currency, value: centsToValue(amountCents) },
           }],
           application_context: {
-            brand_name: 'Port St. Lucie SC',
+            brand_name: 'Port St. Lucie SC', locale: 'en-US',
             shipping_preference: 'NO_SHIPPING',
             user_action: 'PAY_NOW',
             ...returnUrls(origin, registrationId),
@@ -170,7 +170,7 @@ export function createPayPal({ baseUrl, clientId, clientSecret, webhookId, fetch
             payment_preferences: installmentPreferences(enrollmentCents, currency),
           },
           application_context: {
-            brand_name: 'Port St. Lucie SC',
+            brand_name: 'Port St. Lucie SC', locale: 'en-US',
             shipping_preference: 'NO_SHIPPING',
             user_action: 'SUBSCRIBE_NOW',
             ...returnUrls(origin, registrationId),

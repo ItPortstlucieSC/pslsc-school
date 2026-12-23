@@ -542,7 +542,7 @@ test('ActiveCampaign: un contacto por mail, campos por etiqueta, nota y tag al f
   assert.equal(sync.email, 'a@b.co');
   assert.equal(sync.fieldValues.length, AC_FIELDS.length - 1);
   assert.deepEqual(missing, ['SCHOOL_CHILD_5_SIZE']);                       // falta en AC: avisa, no rompe
-  assert.match(calls.find((c) => c.path === 'notes').body.note.note, /Paid \$100 of \$270[\s\S]*Leo Pérez, born 2018-05-10, Boy, size Youth M/);
+  assert.match(calls.find((c) => c.path === 'notes').body.note.note, /Paid \$100 of \$270[\s\S]*Leo Pérez, born 05\/10\/2018, Boy, size Youth M/);
   assert.equal(calls.find((c) => c.path === 'tags').body.tag.tag, 'TEST - Soccer School 2027 - Enrolled');
   assert.equal(calls.at(-1).path, 'contactTags');
   assert.equal(contactFields(reg, kids).SCHOOL_BALANCE, '$170');
