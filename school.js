@@ -57,8 +57,7 @@ function initLocation({ address, mapsUrl, mapsEmbedUrl } = {}) {
     frame.loading = 'lazy';
     frame.referrerPolicy = 'no-referrer-when-downgrade';
     frame.allowFullscreen = true;
-    map.append(frame);
-    map.hidden = false;
+    map.replaceChildren(frame);
   }
 }
 
@@ -94,6 +93,26 @@ function initMotion() {
   document.querySelectorAll('[data-reveal]').forEach((section) => io.observe(section));
 }
 
+/* ---------- Video de fondo ---------- */
+
+// Corre solo mientras está en pantalla. Con reduced motion queda el poster y el botón permite reproducirlo.
+function initFilm() {
+  const video = document.querySelector('[data-ss-film]');
+  const toggle = document.querySelector('[data-ss-film-toggle]');
+  if (!video || !toggle || !('IntersectionObserver' in window)) return;
+  let wanted = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let visible = false;
+  const sync = () => {
+    toggle.dataset.state = wanted ? 'playing' : 'paused';
+    toggle.setAttribute('aria-label', wanted ? 'Pause video' : 'Play video');
+    if (wanted && visible) video.play().catch(() => { /* ahorro de batería: queda el poster */ }); else video.pause();
+  };
+  toggle.addEventListener('click', () => { wanted = !wanted; sync(); });
+  toggle.hidden = false;
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); }, { rootMargin: '15% 0px' }).observe(video);
+  sync();
+}
+
 /* ---------- FAQ ---------- */
 
 // Abre y cierra con animación de alto (<details> no lo anima solo). Con reduced motion queda el corte nativo.
@@ -127,4 +146,5 @@ initRegister();
 initLocation(CONFIG.location);
 initAnalytics(CONFIG.analytics);
 initMotion();
+initFilm();
 initFaq();
