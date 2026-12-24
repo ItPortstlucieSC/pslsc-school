@@ -7,9 +7,9 @@
 export const CONFIG = {
   location: {
     name: 'The Farm',
-    address: '',     // ej. '1234 SW Example Rd, Port St. Lucie, FL 34987' — a confirmar
-    mapsUrl: '',     // link "Compartir" de Google Maps
-    mapsEmbedUrl: '',// Google Maps > Compartir > Insertar un mapa > el src del iframe (https://www.google.com/maps/embed?pb=...)
+    address: '6155 SW Leighton Farm Ave, Palm City, FL 34990',
+    mapsUrl: 'https://maps.app.goo.gl/BHBpasYJQgXeWCm3A',
+    mapsEmbedUrl: 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d14200!2d-80.2969013!3d27.1338283!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x88dec34257ef93af%3A0xc0853f89bd70b9b6!2s6155%20SW%20Leighton%20Farm%20Ave%2C%20Palm%20City%2C%20FL%2034990!5e0!3m2!1sen!2sus',
   },
   activeCampaign: {
     // Subdominio de la cuenta (https://<account>.activehosted.com).

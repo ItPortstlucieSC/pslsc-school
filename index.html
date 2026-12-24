@@ -86,20 +86,35 @@
       </div>
     </section>
 
-    <!-- Comparativa: Soccer School vs. rec y travel (cuadro del club, 2026-12-22) -->
-    <section class="section" data-reveal aria-labelledby="compare-title">
+    <!-- Por qué PSLSC -->
+    <section class="section section--ink" data-reveal aria-labelledby="why-title">
+      <div class="wrap split">
+        <!-- COPY: revisar (traducido del castellano de la editora) -->
+        <h2 class="h2 d why__title" id="why-title" data-words>Why choose Port St. Lucie SC Soccer School?</h2>
+        <ul class="reasons">
+          <li>Experienced coaches.</li>
+          <li>A shared methodology.</li>
+          <li>Learning and developing values on and off the field.</li>
+          <li>A positive and safe environment.</li>
+          <li>The opportunity to learn and play within a professional soccer club.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Comparativa: Soccer School vs. rec y travel (cuadro del club, versión del 2026-12-24) -->
+    <section class="section compare-sec" data-reveal aria-labelledby="compare-title">
       <div class="wrap">
         <h2 class="h2 d" id="compare-title" data-words>How we compare</h2>
         <div class="compare__wrap">
           <table class="compare">
             <thead>
-              <tr><td></td><th scope="col">Rec soccer</th><th scope="col" class="is-us">PSLSC Soccer School</th><th scope="col">Travel soccer</th></tr>
+              <tr><td></td><th scope="col">Rec soccer</th><th scope="col" class="is-us"><img src="/assets/logo-aqua-520.webp" width="520" height="247" alt="PSLSC Soccer School" loading="lazy"></th><th scope="col">Travel soccer</th></tr>
             </thead>
             <tbody>
               <tr><th scope="row">Main focus</th><td>Recreation &amp; fun</td><td class="is-us"><strong>Player development</strong></td><td>Competition</td></tr>
               <tr><th scope="row">Professional coaches</th><td>Varies</td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td>Typically</td></tr>
               <tr><th scope="row">Structured training</th><td>Varies</td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td><span class="yes" role="img" aria-label="Yes"></span></td></tr>
-              <tr><th scope="row">Training frequency</th><td>Typically once a week</td><td class="is-us"><strong>3 times a week</strong></td><td>Varies</td></tr>
+              <tr><th scope="row">Weekly soccer sessions</th><td>Typically once a week</td><td class="is-us"><strong>2 training sessions +&nbsp;1&nbsp;game</strong><small>3 sessions per week</small></td><td>Varies</td></tr>
               <tr><th scope="row">Beginners welcome</th><td><span class="yes" role="img" aria-label="Yes"></span></td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td>Selection-based</td></tr>
               <tr><th scope="row">All skill levels welcome</th><td><span class="yes" role="img" aria-label="Yes"></span></td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td>Selection-based</td></tr>
               <tr><th scope="row">Non-competitive environment</th><td><span class="yes" role="img" aria-label="Yes"></span></td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td><span class="no" role="img" aria-label="No"></span></td></tr>
@@ -108,10 +123,6 @@
               <tr><th scope="row">Player development pathway</th><td>Varies</td><td class="is-us"><span class="yes" role="img" aria-label="Yes"></span></td><td>Varies</td></tr>
             </tbody>
           </table>
-        </div>
-        <div class="compare__banner">
-          <p class="compare__claim d">More than rec. Without the demands of travel.</p>
-          <p>Professional coaching. Structured training. Real development.</p>
         </div>
       </div>
     </section>
@@ -132,35 +143,31 @@
     </section>
     -->
 
-    <!-- Por qué PSLSC -->
-    <section class="section section--ink" data-reveal aria-labelledby="why-title">
-      <div class="wrap split">
-        <!-- COPY: revisar (traducido del castellano de la editora) -->
-        <h2 class="h2 d why__title" id="why-title" data-words>Why choose Port St. Lucie SC Soccer School?</h2>
-        <ul class="reasons">
-          <li>Experienced coaches.</li>
-          <li>A shared methodology.</li>
-          <li>Learning and developing values on and off the field.</li>
-          <li>A positive and safe environment.</li>
-          <li>The opportunity to learn and play within a professional soccer club.</li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- Video del club (antes era el intro de carga; el club pidió que no sea lo primero que se ve, 2026-12-22) -->
-    <section class="section section--tight-b" data-reveal aria-labelledby="video-title">
+    <!-- Remate de la comparativa: nuestra columna de la tabla baja y se funde con esta franja -->
+    <section class="section--ink claim" data-reveal aria-labelledby="claim-title">
       <div class="wrap">
-        <h2 class="h2 d" id="video-title" data-words>See it in action</h2>
-        <div class="video">
-          <video controls playsinline preload="none" poster="/assets/intro/intro-poster.webp" width="1920" height="1080">
-            <source src="/assets/intro/intro-1080.mp4" type="video/mp4" media="(min-width: 960px)">
-            <source src="/assets/intro/intro-720.mp4" type="video/mp4">
-          </video>
-        </div>
+        <h2 class="claim__title d" id="claim-title">
+          <span class="claim__line" data-words>More than rec.</span>
+          <span class="claim__line" data-words>Without the demands of travel.</span>
+        </h2>
+        <p class="claim__sub">Professional coaching. Structured training. Real development.</p>
       </div>
     </section>
 
-    <!-- Dónde entrenamos. Ubicación de Google Maps a confirmar: se carga desde config.js > location -->
+    <!-- Video del club como fondo en movimiento, de lado a lado y entre dos ondas (sin player). Es un corte en loop de
+         intro-*.mp4 (0,8–3,7 s y 7,6–9,4 s): solo cancha, sin las placas
+         de color ni la toma con camiseta de otro club. Lo maneja initFilm en school.js. -->
+    <section class="film" aria-label="The Soccer School in action">
+      <video class="film__video" data-ss-film muted loop playsinline preload="none" poster="/assets/intro/loop-poster.jpg" width="1920" height="1080" aria-hidden="true" tabindex="-1">
+        <source src="/assets/intro/loop-1080.mp4" type="video/mp4" media="(min-width: 600px)">
+        <source src="/assets/intro/loop-720.mp4" type="video/mp4">
+      </video>
+      <svg class="film__wave film__wave--top" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 0H1440V30C1280 62 1120 62 960 38C800 14 640 14 480 40C320 66 160 66 0 42Z"/></svg>
+      <svg class="film__wave film__wave--bottom" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 0H1440V30C1280 62 1120 62 960 38C800 14 640 14 480 40C320 66 160 66 0 42Z"/></svg>
+      <button class="film__toggle" type="button" data-ss-film-toggle aria-label="Pause video" hidden></button>
+    </section>
+
+    <!-- Dónde entrenamos: The Farm. Dirección y mapa se cargan en config.js > location -->
     <section class="section section--ink" data-reveal aria-labelledby="where-title">
       <div class="wrap split">
         <div>
@@ -172,50 +179,98 @@
             <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h16M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/></svg>
           </a>
         </div>
-        <div class="where__map" data-ss-map hidden></div>
+        <!-- Cancha dibujada con el pin: ocupa el lugar del mapa hasta cargar mapsEmbedUrl (la reemplaza initLocation) -->
+        <div class="where__map" data-ss-map>
+          <svg class="where__pitch" viewBox="0 0 800 550" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+            <g class="where__lines">
+              <rect x="60" y="50" width="680" height="450"/><path d="M400 50V500"/><circle cx="400" cy="275" r="82"/>
+              <rect x="60" y="145" width="110" height="260"/><rect x="60" y="210" width="42" height="130"/><path d="M170 232a56 56 0 0 1 0 86"/>
+              <rect x="630" y="145" width="110" height="260"/><rect x="698" y="210" width="42" height="130"/><path d="M630 232a56 56 0 0 0 0 86"/>
+            </g>
+            <path class="where__pin" d="M400 292C358 236 332 204 332 166a68 68 0 0 1 136 0C468 204 442 236 400 292Z"/>
+            <image href="/assets/anchor-aqua.webp" x="366" y="130" width="68" height="68"/>
+          </svg>
+        </div>
       </div>
     </section>
 
-    <!-- FAQ — texto del club (doc de FAQs, 2026-12-22), tal cual -->
+    <!-- FAQ — texto del club (versión del 2026-12-24, sin cerrar), tal cual -->
     <section class="section" data-reveal aria-labelledby="faq-title">
       <div class="wrap split">
         <h2 class="h2 d" id="faq-title" data-words>Your questions answered</h2>
         <div class="faq">
           <details open>
             <summary>What ages is the Soccer School designed for?</summary>
-            <p>The Soccer School welcomes children ages 5–13.</p>
+            <p>The Soccer School welcomes boys and girls ages 5–13.</p>
           </details>
           <details>
             <summary>Does my child need previous soccer experience?</summary>
-            <p>No! Players of all experience levels are welcome, from those just discovering the game to those looking to further develop their skills.</p>
+            <p>Children with or without previous soccer experience are welcome.</p>
           </details>
           <details>
-            <summary>Can my child join if they already play for another soccer club?</summary>
-            <p>Absolutely! Our Soccer School is open to all players, with or without club affiliation. Players can join our training program while continuing to play for their current club.</p>
+            <summary>Can my child participate if they already play for another club or academy?</summary>
+            <p>Yes. The Soccer School is open to children regardless of their club affiliation.</p>
           </details>
           <details>
             <summary>What will my child learn?</summary>
-            <p>Players will develop their technical skills, soccer fundamentals, teamwork and confidence through structured training sessions in a fun and supportive environment.</p>
+            <p>Children will learn soccer fundamentals through play, improve their skills, build confidence, and reinforce essential values such as respect, teamwork, and responsibility.</p>
+          </details>
+          <details>
+            <summary>Will my child have opportunities to compete?</summary>
+            <p>Yes. Our approach combines recreation, learning, and competition, encouraging children to enjoy the game while improving their skills.</p>
+          </details>
+          <details>
+            <summary>Will my child need to travel for games?</summary>
+            <p>No. No travel is required.</p>
+          </details>
+          <details>
+            <summary>How will children be grouped?</summary>
+            <p>Children will be grouped by age, with training activities adapted to each stage of development.</p>
           </details>
           <details>
             <summary>Who will be coaching the children?</summary>
-            <p>Our sessions are led by professional soccer coaches dedicated to player development.</p>
+            <p>Experienced coaches working with a shared methodology aligned with Port St. Lucie SC’s sporting philosophy.</p>
           </details>
           <details>
-            <summary>Where will the training sessions take place?</summary>
-            <p>All training sessions will take place at The Farm.</p>
+            <summary>Are tryouts required?</summary>
+            <p>No. Tryouts are not required.</p>
           </details>
           <details>
-            <summary>Is soccer apparel included in the registration fee?</summary>
-            <p>No. Soccer apparel and the official Port St. Lucie SC jersey are not included in the registration fee.</p>
+            <summary>Where will training sessions take place?</summary>
+            <p>The Soccer School training sessions will take place at <a href="https://maps.app.goo.gl/BHBpasYJQgXeWCm3A" target="_blank" rel="noopener noreferrer">The Farm</a>, located at 6155 SW Leighton Farm Ave, Palm City, FL 34990.</p>
           </details>
           <details>
-            <summary>What makes the Soccer School different from recreational soccer?</summary>
-            <p>Our Soccer School combines professional coaching, structured training and a player development approach, offering the next step beyond recreational soccer without the commitment of travel soccer.</p>
+            <summary>What are the training days and times?</summary>
+            <p>Training sessions will take place Monday through Thursday, between 5:00 PM and 8:00 PM, with earlier sessions scheduled for younger children. Specific days and times for each age group will be announced soon.</p>
           </details>
           <details>
-            <summary>How many times a week will my child train?</summary>
-            <p>Players will train three times a week with professional coaches, following structured sessions designed to develop their soccer skills.</p>
+            <summary>How much does the Soccer School cost?</summary>
+            <!-- Mismos montos y fechas que pricing.js: si cambian allá, cambiarlos también acá -->
+            <p>Two payment options are available:</p>
+            <ul>
+              <li><strong>Pay in full:</strong> $250 per child.</li>
+              <li><strong>Payment plan:</strong> $100 at enrollment, followed by two automatic payments of $85 on February 1 and March 1 ($270 total per child).</li>
+            </ul>
+            <p>Payments can be made by card or through PayPal.</p>
+          </details>
+          <details>
+            <summary>What is included in the program fee?</summary>
+            <!-- PENDIENTE del club: respuesta sin confirmar -->
+            <p>To be confirmed.</p>
+          </details>
+          <details>
+            <summary>Does my child need a uniform or specific equipment?</summary>
+            <!-- PENDIENTE del club: respuesta sin confirmar -->
+            <p>Yes. MANDATORY: Players will need soccer apparel and the official PSLSC jersey, which are not included in the program fee. Further details regarding equipment requirements, pricing, and ordering will be shared soon.</p>
+          </details>
+          <details>
+            <summary>How can I register my child?</summary>
+            <!-- PENDIENTE del club: respuesta sin confirmar -->
+            <p>To register your child, simply complete the registration form <a href="/register">here</a>.</p>
+          </details>
+          <details>
+            <summary>I have already pre-registered. Do I still need to complete my child’s registration?</summary>
+            <p>Yes. Pre-registration was an expression of interest. To reserve your child’s spot, you will need to complete the official registration process.</p>
           </details>
         </div>
       </div>
