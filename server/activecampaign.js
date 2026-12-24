@@ -32,15 +32,15 @@ export const AC_FIELDS = [
 
 const STATUS_LABEL = {
   pending: 'Form submitted, not paid',
-  active: 'Enrolled, installments in progress',
+  active: 'Enrolled, payments in progress',
   paid: 'Enrolled, paid in full',
-  past_due: 'Enrolled, installment failed',
-  cancelled: 'Installments cancelled',
+  past_due: 'Enrolled, payment failed',
+  cancelled: 'Payments cancelled',
   review: 'Payment under review',
   refunded: 'Refunded',
   reversed: 'Payment reversed',
 };
-const PLAN_LABEL = { full: 'One payment', installments: 'Enrollment + installments' };
+const PLAN_LABEL = { full: 'Four-month program', installments: 'Four-month program, 4 payments', month: 'One month' };
 
 export function tagFor(status) {
   if (status === 'pending') return 'Soccer School 2027 - Form submitted';
@@ -76,7 +76,7 @@ export function noteText(reg, test) {
     `Reference: ${reg.id}`,
     reg.plan ? `Plan: ${PLAN_LABEL[reg.plan]}. Paid ${money(reg.paid_cents)} of ${money(reg.total_cents)}` : null,
     `Parent: ${reg.parent_first_name} ${reg.parent_last_name}, ${reg.parent_phone || 'no phone'}, ZIP ${reg.zip}`,
-    ...reg.children.map((c) => `Child: ${c.firstName} ${c.lastName}, born ${usDate(c.birthDate)}, ${c.gender}, size ${c.size}`),
+    ...reg.children.map((c) => `Child: ${c.firstName} ${c.lastName}, born ${usDate(c.birthDate)}, ${c.gender}, size ${c.size}${c.jersey ? ', training jersey' : ''}`),
   ].filter(Boolean).join('\n');
 }
 

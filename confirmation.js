@@ -1,5 +1,6 @@
 /**
  * Confirmación (/confirmation?ref=...). Muestra "You're in!" solo si el servidor dice que PayPal cobró.
+ * Al confirmarse pasa a /payment-confirmed (misma página, ver vercel.json), la URL para medir compras.
  * Se puede recargar, abrir en otro momento o llegar desde una redirección de PayPal: siempre vuelve a preguntar.
  */
 import { CONFIG } from './config.js';
@@ -7,6 +8,9 @@ import { initAnalytics, track } from './analytics.js';
 import { PROGRAM, money, longDate } from './pricing.js';
 import { confirmPayment } from './checkout.js';
 
+// Página propia para medir la compra (Meta, etc.). Solo se llega acá, y solo carga el Pixel, si el servidor dice que pagó.
+const CONFIRMED_PATH = '/payment-confirmed';
+const onConfirmedPage = window.location.pathname === CONFIRMED_PATH;
 const ref = new URLSearchParams(window.location.search).get('ref') || '';
 const FAST_MS = 3000;
 const SLOW_MS = 15_000;
@@ -19,11 +23,19 @@ function show(state) {
 const fill = (sel, text) => document.querySelectorAll(sel).forEach((el) => { el.textContent = text; });
 
 function showEnrolled(out) {
+  if (!onConfirmedPage) { window.location.replace(`${CONFIRMED_PATH}?ref=${encodeURIComponent(ref)}`); return; }
+  initAnalytics(CONFIG.analytics);
   const remaining = out.totalCents - out.dueTodayCents;
   fill('[data-paid]', money(out.dueTodayCents));
   fill('[data-remaining]', money(remaining));
   document.querySelector('[data-remaining-row]').hidden = remaining === 0;
   fill('[data-children-count]', String(out.children));
+  fill('[data-jerseys]', String(out.jerseys));
+  document.querySelector('[data-jerseys-row]').hidden = !out.jerseys;
+  if (out.whatsappUrl) {
+    document.querySelector('[data-whatsapp]').href = out.whatsappUrl;
+    document.querySelector('[data-whatsapp-row]').hidden = false;
+  }
   fill('[data-terms]', remaining ? out.terms || '' : '');
   fill('[data-start]', longDate(PROGRAM.startsOn));
   show('enrolled');
@@ -53,5 +65,5 @@ async function check(attempt = 1) {
 }
 
 fill('[data-reference]', ref);
-initAnalytics(CONFIG.analytics);
+if (!onConfirmedPage) initAnalytics(CONFIG.analytics);
 if (ref) check(); else show('unknown');

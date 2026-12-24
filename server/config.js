@@ -60,7 +60,12 @@ export function loadConfig(env = process.env) {
   if (Boolean(acUrl) !== Boolean(acKey)) throw new ConfigError('Faltan AC_API_URL o AC_API_KEY (van las dos)');
   if (acUrl && !/^https:\/\/[a-z0-9-]+\.api-us1\.com$/.test(acUrl)) throw new ConfigError('AC_API_URL tiene que ser https://<cuenta>.api-us1.com');
 
+  // Opcional: link de WhatsApp para los padres. Se muestra solo después de pagar, por eso no va en el código (repo público).
+  const whatsappUrl = (env.WHATSAPP_URL || '').trim() || null;
+  if (whatsappUrl && !/^https:\/\/(chat\.whatsapp\.com|wa\.me)\/[\w?=&%.+-]+$/.test(whatsappUrl)) throw new ConfigError('WHATSAPP_URL tiene que ser un link de chat.whatsapp.com o wa.me');
+
   return Object.freeze({
+    whatsappUrl,
     activeCampaign: acUrl ? Object.freeze({ url: acUrl, apiKey: acKey, test: paypalEnv !== 'live' }) : null,
     paypal: Object.freeze({
       env: paypalEnv,

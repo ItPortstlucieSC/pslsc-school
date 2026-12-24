@@ -7,9 +7,9 @@ import { PROGRAM, PLANS } from '../pricing.js';
 
 const TOP_KEYS = new Set(['parent', 'zip', 'children', 'consent', 'utm', 'company', 'turnstileToken']);
 const PARENT_KEYS = new Set(['firstName', 'lastName', 'email', 'phone']);
-const CHILD_KEYS = new Set(['firstName', 'lastName', 'birthDate', 'gender', 'size']);
-const CONSENT_KEYS = new Set(['parentOrGuardian']);
-const CHECKOUT_KEYS = new Set(['reference', 'plan', 'quoted', 'accepted']);
+const CHILD_KEYS = new Set(['firstName', 'lastName', 'birthDate', 'gender', 'size', 'medical']);
+const CONSENT_KEYS = new Set(['parentOrGuardian', 'release']);
+const CHECKOUT_KEYS = new Set(['reference', 'plan', 'quoted', 'accepted', 'jerseys']);
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z]{2,}$/i;
@@ -108,7 +108,8 @@ export function validateRegistration(body, { program: p = PROGRAM, today } = {})
     if (age < p.minAge || age > p.maxAge) fail(`${f}.birthDate`, `Children must be ${p.minAge}–${p.maxAge} years old.`);
     if (!p.genders.includes(c.gender)) fail(`${f}.gender`, 'Choose a gender.');
     if (!p.sizes.includes(c.size)) fail(`${f}.size`, 'Choose a size.');
-    return { firstName: cleanName(c.firstName, `${f}.firstName`), lastName: cleanName(c.lastName, `${f}.lastName`), birthDate, gender: c.gender, size: c.size };
+    return { firstName: cleanName(c.firstName, `${f}.firstName`), lastName: cleanName(c.lastName, `${f}.lastName`), birthDate, gender: c.gender, size: c.size,
+      medical: cleanString(c.medical, `${f}.medical`, { max: 500, optional: true }) };
   });
   if (new Set(children.map(childKey)).size !== children.length) fail('children', 'The same child is listed twice.');
 
@@ -116,7 +117,7 @@ export function validateRegistration(body, { program: p = PROGRAM, today } = {})
   if (!consentIn || typeof consentIn !== 'object' || Array.isArray(consentIn)) fail('consent', 'Consent is required.');
   onlyKeys(consentIn, CONSENT_KEYS, 'consent');
   if (consentIn.parentOrGuardian !== true) fail('consent.parentOrGuardian', 'Please confirm you’re the parent or guardian.');
-
+  if (consentIn.release !== true) fail('consent.release', 'Please accept the medical release to continue.');
 
   let utm = {};
   if (body.utm !== undefined && body.utm !== null) {
@@ -134,7 +135,7 @@ export function validateRegistration(body, { program: p = PROGRAM, today } = {})
     parent,
     zip: zip.slice(0, 5),
     children,
-    consent: { parentOrGuardian: true },
+    consent: { parentOrGuardian: true, release: true },
     utm,
     turnstileToken,
   };
@@ -153,7 +154,11 @@ export function validateCheckout(body) {
   if (body.accepted !== true) fail('accepted', 'Please accept the payment terms to continue.');
   const q = body.quoted;
   if (!q || !Number.isInteger(q.dueTodayCents) || !Number.isInteger(q.totalCents)) fail('quoted', 'Invalid value.');
-  return { reference: body.reference, plan: body.plan, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
+  // Chicos (por posición) a los que se les suma la camiseta en el mes suelto. En el programa ya está incluida.
+  const jerseys = body.jerseys ?? [];
+  if (!Array.isArray(jerseys) || jerseys.length > PROGRAM.maxChildren || new Set(jerseys).size !== jerseys.length
+    || !jerseys.every((i) => Number.isInteger(i) && i >= 0 && i < PROGRAM.maxChildren)) fail('jerseys', 'Invalid value.');
+  return { reference: body.reference, plan: body.plan, jerseys, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
 }
 
 export const isUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);

@@ -85,6 +85,12 @@ export function createDb({ url, serviceKey, fetchImpl = fetch }) {
       return rest('GET', `${TABLE}?parent_email=eq.${enc(email)}&status=in.(active,paid,past_due)&select=*&order=created_at.asc&limit=20`);
     },
 
+    /** Chicos que ya tienen lugar con el programa de 4 meses (para el cupo). */
+    async countProgramChildren() {
+      const rows = await rest('GET', `${TABLE}?plan=in.(full,installments)&status=in.(active,paid,past_due)&select=children`);
+      return rows.reduce((n, r) => n + r.children.length, 0);
+    },
+
     /** Para la conciliación: con pago de PayPal iniciado y sin terminar. */
     listUnsettled(olderThanIso, limit = 50) {
       return rest('GET', `${TABLE}?status=in.(pending,active,past_due)&or=(paypal_order_id.not.is.null,paypal_subscription_id.not.is.null)&updated_at=lt.${enc(olderThanIso)}&order=updated_at.asc&limit=${limit}&select=*`);

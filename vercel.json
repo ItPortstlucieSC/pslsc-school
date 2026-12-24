@@ -1,5 +1,8 @@
 {
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/payment-confirmed", "destination": "/confirmation" }
+  ],
   "functions": {
     "api/**/*.js": { "maxDuration": 60 }
   },

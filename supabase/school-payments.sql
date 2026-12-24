@@ -31,7 +31,7 @@ create table if not exists public.school_registrations (
 );
 alter table public.school_registrations
   add column if not exists program                text not null default 'soccer-school-2027',
-  add column if not exists plan                   text check (plan in ('full', 'installments')),
+  add column if not exists plan                   text check (plan in ('full', 'installments', 'month')),
   add column if not exists amount_cents           integer,   -- lo que se cobra hoy (total o matrícula)
   add column if not exists total_cents            integer,
   add column if not exists installment_cents      integer not null default 0,
@@ -44,6 +44,8 @@ alter table public.school_registrations
 alter table public.school_registrations
   alter column amount_cents drop not null,
   drop column if exists product, drop column if exists marketing, drop column if exists paypal_capture_id;
+alter table public.school_registrations drop constraint if exists school_registrations_plan_check;
+alter table public.school_registrations add constraint school_registrations_plan_check check (plan in ('full', 'installments', 'month'));
 alter table public.school_registrations drop constraint if exists school_registrations_status_check;
 alter table public.school_registrations add constraint school_registrations_status_check
   check (status in ('pending', 'active', 'paid', 'past_due', 'cancelled', 'failed', 'expired', 'review', 'refunded', 'reversed'));
@@ -178,7 +180,7 @@ begin
   select * into p from public.school_payments where paypal_id = p_paypal_id;
   if not found then return jsonb_build_object('result', 'not_found'); end if;
   select * into r from public.school_registrations where id = p.registration_id for update;
-  v_status := case when r.plan = 'full' and coalesce(p_amount_cents, p.amount_cents) >= p.amount_cents then p_to else 'review' end;
+  v_status := case when r.installment_count = 0 and coalesce(p_amount_cents, p.amount_cents) >= p.amount_cents then p_to else 'review' end;
   update public.school_payments set status = p_to where paypal_id = p_paypal_id;
   update public.school_registrations set status = v_status where id = r.id;
   insert into public.school_payment_events (registration_id, source, from_status, to_status, result, payload)

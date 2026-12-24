@@ -5,7 +5,7 @@
  * Flujo:
  *   1. POST /api/registration       valida el formulario, lo guarda (pending) y lo manda a ActiveCampaign.
  *   2. POST /api/checkout/create    calcula el monto EN EL SERVIDOR y crea en PayPal la orden (pago único) o la
- *                                   suscripción finita (matrícula + cuotas).
+ *                                   suscripción finita (programa en 4 pagos: el primero hoy, el resto automático).
  *   3. El padre paga en la ventana de PayPal, sin salir de la página.
  *   4. POST /api/checkout/confirm   el servidor le pregunta a PayPal si cobró. Es la ÚNICA forma de que la página diga
  *                                   "confirmado". Se puede llamar las veces que haga falta.
@@ -17,7 +17,7 @@
 
 import { HttpError, json, errorResponse, corsHeaders, readJsonObject, readText, requireMethod, clientIp, safeEqual } from './http.js';
 import { validateRegistration, validateCheckout, ValidationError, childKey, isUuid, isPayPalId, isSubscriptionId } from './validate.js';
-import { quote, acceptanceText, floridaDate, PROGRAM } from '../pricing.js';
+import { PROGRAM, RELEASE, quote, isOpen, acceptanceText, floridaDate, monthCovered, longDate } from '../pricing.js';
 import { valueToCents } from './money.js';
 import { PayPalError, extractCapture } from './paypal.js';
 import { log, errInfo, maskEmail } from './log.js';
@@ -78,10 +78,19 @@ async function publicPost(request, deps, name, limit, fn) {
   }
 }
 
-/** Un chico que ya tiene lugar no se vuelve a inscribir ni a cobrar. */
-async function rejectIfEnrolled(db, email, children) {
-  const taken = new Set((await db.listEnrolled(email)).flatMap((r) => r.children.map(childKey)));
+/** Hasta qué día tiene lugar una inscripción de un mes suelto. */
+const monthEnds = (reg) => monthCovered(floridaDate(Date.parse(reg.created_at))).to;
+
+/** Un chico que ya tiene lugar no se vuelve a inscribir ni a cobrar. Con un mes suelto vencido sí puede volver a pagar. */
+async function rejectIfEnrolled(db, email, children, today) {
+  const taken = new Map();
+  for (const r of await db.listEnrolled(email)) {
+    if (r.plan === 'month' && monthEnds(r) < today) continue;
+    for (const c of r.children) taken.set(childKey(c), r);
+  }
   const dup = children.find((c) => taken.has(childKey(c)));
+  const reg = dup && taken.get(childKey(dup));
+  if (reg?.plan === 'month') throw new HttpError(409, 'ALREADY_ENROLLED', `${dup.firstName} is already enrolled until ${longDate(monthEnds(reg))}. You can register again after that date.`);
   if (dup) throw new HttpError(409, 'ALREADY_ENROLLED', `${dup.firstName} is already enrolled with this email, so there is nothing else to pay. Check your inbox for the confirmation.`);
 }
 
@@ -124,8 +133,8 @@ export function handleRegistration(request, deps) {
     if (config.turnstileSecret && !(await verifyTurnstile(config.turnstileSecret, form.turnstileToken, ip, deps.fetchImpl))) {
       throw new HttpError(400, 'BOT_CHECK', 'Please complete the verification and try again.');
     }
-    if (!quote('full', form.children.length, today)) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
-    await rejectIfEnrolled(db, form.parent.email, form.children);
+    if (!isOpen(today)) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
+    await rejectIfEnrolled(db, form.parent.email, form.children, today);
 
     const reg = await db.insertRegistration({
       program: PROGRAM.id,
@@ -135,7 +144,7 @@ export function handleRegistration(request, deps) {
       parent_phone: form.parent.phone,
       zip: form.zip,
       children: form.children,
-      consent: { ...form.consent, at: new Date(deps.now()).toISOString(), ip },
+      consent: { ...form.consent, releaseText: RELEASE, at: new Date(deps.now()).toISOString(), ip },
       utm: form.utm,
       client_ip: ip,
       user_agent: (request.headers.get('user-agent') || '').slice(0, 300),
@@ -148,14 +157,13 @@ export function handleRegistration(request, deps) {
 
 /* ------------------------------------------------------------------ 2. crear el pago */
 
-async function installmentPlanId(deps) {
+async function installmentPlanId(deps, price) {
   const { config, db, paypal } = deps;
-  const key = `${config.paypal.env}-${config.paypal.clientId.slice(0, 16)}-${PROGRAM.id}`;
+  const key = `${config.paypal.env}-${config.paypal.clientId.slice(0, 16)}-${PROGRAM.id}-program-${price.installmentCount}`;
   const saved = await db.getSetting(`paypal_plan:${key}`);
   if (saved) return saved;
-  const { installments: i } = PROGRAM.terms.find((t) => t.installments);
   const plan = await paypal.createInstallmentPlan({
-    key, name: PROGRAM.label, enrollmentCents: i.enrollmentCents, installmentCents: i.amountCents, count: i.count, currency: PROGRAM.currency,
+    key, name: PROGRAM.label, enrollmentCents: price.dueTodayCents, installmentCents: price.installmentCents, count: price.installmentCount, currency: price.currency,
   });
   return db.initSetting(`paypal_plan:${key}`, plan.id);
 }
@@ -163,18 +171,23 @@ async function installmentPlanId(deps) {
 export function handleCreate(request, deps) {
   const { config, db, paypal } = deps;
   return publicPost(request, deps, 'create', LIMITS.createPerIp, async (ip) => {
-    const { reference, plan, quoted } = validateCheckout(await readJsonObject(request, 1024));
+    const { reference, plan, jerseys, quoted } = validateCheckout(await readJsonObject(request, 1024));
     let reg = await db.getById(reference);
     if (!reg) throw new HttpError(404, 'NOT_FOUND', 'Please fill in the form again.');
     if (ENROLLED.includes(reg.status)) throw new HttpError(409, 'ALREADY_ENROLLED', 'This registration is already paid.');
     if (config.paypal.env === 'live' && !PROGRAM.liveReady) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
 
-    const price = quote(plan, reg.children.length, floridaDate(deps.now()));
+    if (jerseys.some((i) => i >= reg.children.length)) throw new HttpError(400, 'VALIDATION', 'Please reload the page and try again.');
+    const today = floridaDate(deps.now());
+    const price = quote(plan, reg.children.length, today, plan === 'month' ? jerseys.length : 0);
     if (!price) throw new HttpError(400, 'PLAN_UNAVAILABLE', 'This payment option is not available right now. Please choose another one.');
     if (price.dueTodayCents !== quoted.dueTodayCents || price.totalCents !== quoted.totalCents) {
       throw new HttpError(409, 'PRICE_CHANGED', 'The price was updated. Please reload the page and review it before paying.');
     }
-    await rejectIfEnrolled(db, reg.parent_email, reg.children);
+    await rejectIfEnrolled(db, reg.parent_email, reg.children, today);
+    if (plan !== 'month' && PROGRAM.programSpots !== null && await db.countProgramChildren() + reg.children.length > PROGRAM.programSpots) {
+      throw new HttpError(409, 'SOLD_OUT', 'The four-month program is sold out. You can still register for one month.');
+    }
 
     // Una inscripción tiene un solo pago de PayPal. Si ya empezó otro (cerró la ventana, cambió de plan), sigue en una copia.
     if (reg.status !== 'pending' || reg.paypal_order_id || reg.paypal_subscription_id) {
@@ -183,21 +196,23 @@ export function handleCreate(request, deps) {
     }
     reg = await db.setPlan(reg.id, {
       plan, currency: price.currency, amount_cents: price.dueTodayCents, total_cents: price.totalCents,
+      children: reg.children.map((c, i) => ({ ...c, jersey: plan !== 'month' || jerseys.includes(i) })),   // para el preencargo
       installment_cents: price.installmentCents, installment_count: price.installmentCount,
       consent: { ...reg.consent, payment: acceptanceText(price), paymentAt: new Date(deps.now()).toISOString(), paymentIp: ip },
     });
     if (!reg) throw new HttpError(409, 'CONFLICT', PAYPAL_DOWN);
 
     const origin = request.headers.get('origin') || config.allowedOrigins[0];
+    const subscription = price.installmentCount > 0;   // un pago = orden de PayPal; varios = suscripción finita
     let created;
     try {
-      created = plan === 'full'
+      created = !subscription
         ? await paypal.createOrder({
           registrationId: reg.id, amountCents: price.dueTodayCents, currency: price.currency, origin,
           description: `${PROGRAM.label} ${PROGRAM.season}`,
         })
         : await paypal.createSubscription({
-          registrationId: reg.id, planId: await installmentPlanId(deps), enrollmentCents: price.dueTodayCents,
+          registrationId: reg.id, planId: await installmentPlanId(deps, price), enrollmentCents: price.dueTodayCents,
           installmentCents: price.installmentCents, count: price.installmentCount, currency: price.currency,
           firstDate: price.installmentDates[0], origin,
           subscriber: { firstName: reg.parent_first_name, lastName: reg.parent_last_name, email: reg.parent_email },
@@ -206,8 +221,8 @@ export function handleCreate(request, deps) {
       log.error('paypal_create_failed', { registrationId: reg.id, plan, ...errInfo(err) });
       throw new HttpError(502, 'PAYPAL_UNAVAILABLE', PAYPAL_DOWN);
     }
-    const valid = plan === 'full' ? isPayPalId(created?.id) : isSubscriptionId(created?.id);
-    const attached = valid && await db.attachPayPal(reg.id, plan === 'full' ? 'paypal_order_id' : 'paypal_subscription_id', created.id);
+    const valid = subscription ? isSubscriptionId(created?.id) : isPayPalId(created?.id);
+    const attached = valid && await db.attachPayPal(reg.id, subscription ? 'paypal_subscription_id' : 'paypal_order_id', created.id);
     if (!attached) {
       log.error('paypal_attach_failed', { registrationId: reg.id, plan });
       throw new HttpError(502, 'PAYPAL_UNAVAILABLE', PAYPAL_DOWN);
@@ -309,6 +324,8 @@ export function handleConfirm(request, deps) {
         : status === 'review' ? 'review' : 'not_paid';
     return [200, {
       state, reference: reg.id, plan: reg.plan, currency: reg.currency, children: reg.children.length,
+      jerseys: reg.children.filter((c) => c.jersey).length,
+      whatsappUrl: state === 'enrolled' ? deps.config.whatsappUrl || null : null,
       dueTodayCents: reg.amount_cents, totalCents: reg.total_cents, terms: reg.consent?.payment || null,
     }];
   });

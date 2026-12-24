@@ -1,5 +1,5 @@
 /**
- * Pago con PayPal en el navegador (pago único o matrícula + cuotas).
+ * Pago con PayPal en el navegador (un pago, o programa en 4 pagos).
  *
  * El padre nunca sale de la página: PayPal abre su ventana encima. Que esa ventana se cierre "bien" NO alcanza para dar
  * el pago por hecho: siempre se le pregunta al servidor (/api/checkout/confirm), y él a PayPal. El navegador tampoco
@@ -40,7 +40,7 @@ function loadSdk(plan) {
     const ns = `paypal_${plan}`;
     const params = new URLSearchParams({
       'client-id': config.clientId, currency: 'USD', locale: 'en_US', components: 'buttons', 'disable-funding': 'paylater,credit',
-      ...(plan === 'full' ? { intent: 'capture' } : { intent: 'subscription', vault: 'true' }),
+      ...(plan !== 'installments' ? { intent: 'capture' } : { intent: 'subscription', vault: 'true' }),
     });
     await new Promise((resolve, reject) => {
       const s = document.createElement('script');
@@ -74,13 +74,13 @@ export async function mountPayPal({ plan, container, getCheckout, onStarted, onA
     return out.paypalId;
   };
   const buttons = paypal.Buttons({
-    style: { layout: 'vertical', shape: 'pill', color: 'black', label: plan === 'full' ? 'pay' : 'subscribe', height: 50 },
+    style: { layout: 'vertical', shape: 'pill', color: 'black', label: 'pay', height: 50 },
     onClick: (_data, actions) => {
       if (!getCheckout()) { onMessage('Please accept the payment terms above to continue.', 'err'); return actions.reject(); }
       onMessage('');
       return actions.resolve();
     },
-    ...(plan === 'full' ? { createOrder: create } : { createSubscription: create }),
+    ...(plan !== 'installments' ? { createOrder: create } : { createSubscription: create }),
     onApprove: async (_data, actions) => {
       onMessage('Confirming your payment. Please don’t close this page.');
       const out = await confirmPayment(reference);

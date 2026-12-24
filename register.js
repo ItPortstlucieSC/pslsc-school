@@ -5,7 +5,7 @@
 import { CONFIG } from './config.js';
 import { initAnalytics, track } from './analytics.js';
 import { readUtms } from './form.js';
-import { PROGRAM, PLANS, quote, acceptanceText } from './pricing.js';
+import { PROGRAM, PLANS, RELEASE, quote, isOpen, money, acceptanceText } from './pricing.js';
 import { planCard } from './plans.js';
 import { api, confirmPayment, mountPayPal } from './checkout.js';
 
@@ -14,6 +14,7 @@ const form = $('[data-step="details"]');
 const payment = $('[data-step="payment"]');
 const childrenBox = $('[data-children]');
 const plansBox = $('[data-plans]');
+const jerseysBox = $('[data-jerseys]');
 const accept = $('[data-accept]');
 
 // Referencia del último pago empezado: si el padre cierra o recarga, se puede saber si quedó pago.
@@ -83,7 +84,7 @@ function readForm() {
     zip: v('zip'),
     children: childBlocks().map((b) => Object.fromEntries([...b.querySelectorAll('[data-name], [data-dob]')]
       .map((el) => (el.dataset.name ? [el.dataset.name, el.value.trim()] : ['birthDate', readDob(el)])))),
-    consent: { parentOrGuardian: form.elements.guardian.checked },
+    consent: { parentOrGuardian: form.elements.guardian.checked, release: form.elements.release.checked },
     utm: readUtms(window.location.search),
     company: form.elements.company.value,
   };
@@ -99,6 +100,7 @@ function inputFor(field = '') {
     return parts.find((s) => !s.value) || parts[2];
   }
   if (field === 'consent.parentOrGuardian') return form.elements.guardian;
+  if (field === 'consent.release') return form.elements.release;
   return form.elements[field.replace('parent.', '')] || null;
 }
 
@@ -132,11 +134,17 @@ function firstEmpty(data) {
   if (parent) return `parent.${parent[0]}`;
   if (!data.zip) return 'zip';
   for (const [i, c] of data.children.entries()) {
-    const empty = Object.entries(c).find(([, v]) => !v);
+    const empty = Object.entries(c).find(([k, v]) => !v && k !== 'medical');
     if (empty) return `children[${i}].${empty[0]}`;
   }
-  return data.consent.parentOrGuardian ? null : 'consent.parentOrGuardian';
+  const consent = Object.entries(data.consent).find(([, v]) => !v);
+  return consent ? `consent.${consent[0]}` : null;
 }
+
+const REQUIRED = {
+  'consent.parentOrGuardian': 'Please confirm you’re the parent or legal guardian.',
+  'consent.release': 'Please accept the medical release to continue.',
+};
 
 async function submitDetails(event) {
   event.preventDefault();
@@ -145,7 +153,7 @@ async function submitDetails(event) {
   const data = readForm();
   const empty = firstEmpty(data);
   if (empty) {
-    showFieldError(empty, empty.startsWith('consent') ? 'Please confirm you’re the parent or legal guardian.' : 'Please complete this field.');
+    showFieldError(empty, REQUIRED[empty] || 'Please complete this field.');
     return;
   }
   const button = $('[data-continue]');
@@ -166,12 +174,32 @@ async function submitDetails(event) {
 /* ---------- Paso 2 ---------- */
 
 const selectedPlan = () => $('input:checked', plansBox)?.value;
-const currentQuote = () => quote(selectedPlan(), childBlocks().length);
+// Posición de cada chico al que se le suma la camiseta (solo en el mes suelto; en el programa viene incluida).
+const wantedJerseys = () => (selectedPlan() === 'month' ? [...jerseysBox.querySelectorAll('input:checked')].map((i) => Number(i.value)) : []);
+const currentQuote = () => quote(selectedPlan(), childBlocks().length, undefined, wantedJerseys().length);
+
+function fillJerseys() {
+  jerseysBox.querySelectorAll('label').forEach((el) => el.remove());
+  jerseysBox.append(...childBlocks().map((block, i) => {
+    const label = Object.assign(document.createElement('label'), { className: 'check' });
+    const name = $('[data-name="firstName"]', block).value.trim();
+    label.append(Object.assign(document.createElement('input'), { type: 'checkbox', value: i }),
+      Object.assign(document.createElement('span'), { textContent: `Yes, for ${name} (${money(PROGRAM.jersey.cents)})` }));
+    return label;
+  }));
+}
+
+/** Si cambia lo que se paga, cambia el texto que se acepta: hay que volver a tildarlo. */
+function updateTerms() {
+  accept.checked = false;
+  $('[data-terms]').textContent = acceptanceText(currentQuote());
+  showMessage('[data-pay-msg]', '');
+}
 
 function getCheckout() {
   const q = currentQuote();
   if (!q || !accept.checked) return null;
-  return { reference, plan: q.plan, accepted: true, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
+  return { reference, plan: q.plan, jerseys: wantedJerseys(), accepted: true, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
 }
 
 function showPayment() {
@@ -180,6 +208,7 @@ function showPayment() {
   const chosen = quotes.some((q) => q.plan === wanted) ? wanted : quotes[0]?.plan;
   plansBox.querySelectorAll('.plan').forEach((el) => el.remove());
   plansBox.append(...quotes.map((q) => planCard(q, { checked: q.plan === chosen })));
+  fillJerseys();
   form.hidden = true;
   payment.hidden = false;
   $('#pay-title').focus({ preventScroll: true });
@@ -190,11 +219,9 @@ function showPayment() {
 let mounting = 0;
 let unmount = null;
 
-/** Cambiar de opción cambia el texto que se acepta, así que hay que volver a tildarlo. */
 async function selectPlan() {
-  accept.checked = false;
-  $('[data-terms]').textContent = acceptanceText(currentQuote());
-  showMessage('[data-pay-msg]', '');
+  jerseysBox.hidden = selectedPlan() !== 'month';
+  updateTerms();
   const turn = mounting += 1;
   await unmount?.();
   unmount = null;
@@ -240,8 +267,9 @@ async function recover() {
 }
 
 $('[data-season]').textContent = `${PROGRAM.label} · ${PROGRAM.season}`;
+$('[data-release]').textContent = RELEASE;
 addChild();
-if (!quote('full', 1)) {
+if (!isOpen()) {
   form.replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Registration for this period is closed.' }));
 } else {
   form.addEventListener('submit', submitDetails);
@@ -259,6 +287,7 @@ if (!quote('full', 1)) {
   });
   $('[data-edit]').addEventListener('click', () => { payment.hidden = true; form.hidden = false; form.elements.firstName.focus(); });
   plansBox.addEventListener('change', selectPlan);
+  jerseysBox.addEventListener('change', updateTerms);
   recover();
 }
 initAnalytics(CONFIG.analytics);

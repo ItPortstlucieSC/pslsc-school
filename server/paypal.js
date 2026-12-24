@@ -142,7 +142,7 @@ export function createPayPal({ baseUrl, clientId, clientSecret, webhookId, fetch
         requestId: `plan-${key}`,
         body: {
           product_id: product.id,
-          name: `${name}: enrollment + ${count} payments`,
+          name: `${name}: automatic payments`,
           billing_cycles: [{
             frequency: { interval_unit: 'MONTH', interval_count: 1 },
             tenure_type: 'REGULAR', sequence: 1, total_cycles: count,
@@ -153,7 +153,7 @@ export function createPayPal({ baseUrl, clientId, clientSecret, webhookId, fetch
       });
     },
 
-    /** Matrícula hoy (setup_fee) + `count` cuotas desde `firstDate`. PayPal la termina sola después de la última. */
+    /** Primer mes (y camisetas) hoy, como setup_fee, + `count` cuotas desde `firstDate`. PayPal la termina sola después de la última. */
     createSubscription({ registrationId, planId, enrollmentCents, installmentCents, count, currency, firstDate, subscriber, origin }) {
       return call('POST', '/v1/billing/subscriptions', {
         requestId: `subscribe-${registrationId}`,

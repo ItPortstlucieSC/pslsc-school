@@ -53,6 +53,7 @@
         <button class="link" type="button" data-add-child>+ Add another child</button>
 
         <label class="check"><input type="checkbox" name="guardian"><span>I’m the parent or legal guardian of the children listed, and I agree to be contacted about this registration.</span></label>
+        <label class="check"><input type="checkbox" name="release"><span data-release></span></label>
         <div class="hp" aria-hidden="true"><label for="company">Company</label><input id="company" name="company" tabindex="-1" autocomplete="off"></div>
 
         <p class="msg" data-form-msg role="alert"></p>
@@ -68,6 +69,7 @@
           <button class="link" type="button" data-edit>Edit details</button>
         </div>
         <fieldset class="plans" data-plans><legend class="visually-hidden">How do you want to pay?</legend></fieldset>
+        <fieldset class="jerseys" data-jerseys hidden><legend>Add the yellow training jersey?</legend></fieldset>
         <label class="check"><input type="checkbox" data-accept><span data-terms></span></label>
         <p class="msg" data-pay-msg role="status" aria-live="polite"></p>
         <div class="paypal" data-paypal></div>
@@ -92,6 +94,7 @@
         </div>
         <div class="field"><label>Gender</label><select class="input" data-name="gender"><option value="">Choose one</option></select></div>
         <div class="field"><label>Clothing size</label><select class="input" data-name="size"><option value="">Choose a size</option></select></div>
+        <div class="field field--full"><label>Medical conditions or allergies (optional)</label><textarea class="input" data-name="medical" rows="2" maxlength="500" autocomplete="off"></textarea></div>
       </div>
     </fieldset>
   </template>

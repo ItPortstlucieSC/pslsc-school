@@ -1,13 +1,17 @@
 # Inscripción y pagos de la Soccer School (PayPal)
 
-La inscripción se completa y se paga en `/register`. Hay dos opciones, por chico:
+La inscripción se completa y se paga en `/register`. Hay tres opciones, por chico:
 
-| Opción | Hoy | Después | Total |
-|---|---|---|---|
-| Pago único | $250 | nada | $250 |
-| Matrícula + 2 cuotas | $100 | $85 el 1/2 y $85 el 1/3 | $270 |
+| Opción | Hoy | Después | Total | Camiseta amarilla |
+|---|---|---|---|---|
+| Programa de 4 meses | $399 | nada | $399 | incluida |
+| Programa en 4 pagos | $99.75 | $99.75 el 1/2, 1/3 y 1/4 | $399 | incluida |
+| Un mes suelto | $130 | nada, no se renueva | $130 | opcional, $44.99 |
 
-**Son montos de prueba.** Precios, fechas, proporcional por mes de ingreso y cierre se cambian solo en `pricing.js`.
+Hermanos en la misma inscripción: 20% desde el segundo chico (no aplica a la camiseta suelta). El programa se vende hasta el
+31/1; después queda el mes suelto. El mes corre desde el día de la inscripción (o desde el 11/1) y, al vencer, el mismo chico
+puede volver a inscribirse. Precios, fechas, cupo (`programSpots`), deslinde (`RELEASE`) y cierre se cambian en `pricing.js`;
+los precios están además en las preguntas frecuentes de `index.html`.
 Mientras `liveReady` sea `false`, el servidor no cobra con PayPal live.
 
 ## Cómo se sabe que el padre pagó
@@ -27,19 +31,33 @@ PayPal si cobró. Solo con ese "sí" aparece la confirmación.
 
 Cada cobro se guarda una sola vez, por su ID de PayPal, aunque el aviso llegue repetido.
 
+## Medir compras (Meta)
+
+La URL de compra confirmada es `/payment-confirmed`. Solo se llega si PayPal cobró, y el Pixel carga recién ahí. La página ya
+manda el evento `Purchase` con el monto, una vez por inscripción: no agregar otro `Purchase` por URL, porque se cuenta doble.
+
 ## Estados (`school_registrations.status`)
 
-`pending` formulario sin pagar · `active` matrícula paga, faltan cuotas · `paid` todo pago · `past_due` falló una cuota ·
+`pending` formulario sin pagar · `active` primera cuota paga, faltan cuotas · `paid` todo pago · `past_due` falló una cuota ·
 `cancelled` cortó los pagos antes de terminar · `review` mirar a mano · `refunded` / `reversed` · `failed` / `expired`.
 Tienen lugar: `active`, `paid` y `past_due`.
 
 ## Talles para el preencargo de ropa
 En el SQL Editor de Supabase (cuenta solo a los chicos con lugar):
 ```sql
-select c->>'gender' as gender, c->>'size' as size, count(*)
+select c->>'gender' as gender, c->>'size' as size, count(*) as children,
+       count(*) filter (where (c->>'jersey')::boolean) as yellow_jerseys
 from public.school_registrations, jsonb_array_elements(children) as c
 where status in ('active', 'paid', 'past_due')
 group by 1, 2 order by 1, 2;
+```
+
+## Datos médicos
+Quedan solo en Supabase: no van a ActiveCampaign ni a los mails.
+```sql
+select c->>'firstName' as first_name, c->>'lastName' as last_name, c->>'medical' as medical, parent_phone
+from public.school_registrations, jsonb_array_elements(children) as c
+where status in ('active', 'paid', 'past_due') and c->>'medical' is not null;
 ```
 
 ## ActiveCampaign
@@ -73,6 +91,7 @@ El plan de cuotas de PayPal se crea solo la primera vez y su ID queda en `school
 
 ## Pendientes
 
-- Del club: precios, fechas de cuotas, fin del período, proporcional, descuento por hermanos, cancelaciones y reembolsos.
+- Del abogado: texto de `RELEASE`, cancelaciones y reembolsos.
+- Del club: cantidad de cupos, link de WhatsApp (`WHATSAPP_URL` en Vercel), dirección de The Farm.
 - Automatizaciones en ActiveCampaign (bienvenida y cuota rechazada).
 - Ciclo abril a abril.
