@@ -9,7 +9,7 @@ const TOP_KEYS = new Set(['parent', 'zip', 'children', 'consent', 'utm', 'compan
 const PARENT_KEYS = new Set(['firstName', 'lastName', 'email', 'phone']);
 const CHILD_KEYS = new Set(['firstName', 'lastName', 'birthDate', 'gender', 'size', 'medical']);
 const CONSENT_KEYS = new Set(['parentOrGuardian', 'release']);
-const CHECKOUT_KEYS = new Set(['reference', 'plan', 'quoted', 'accepted', 'jerseys']);
+const CHECKOUT_KEYS = new Set(['reference', 'plan', 'quoted', 'accepted', 'months']);
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z]{2,}$/i;
@@ -154,11 +154,9 @@ export function validateCheckout(body) {
   if (body.accepted !== true) fail('accepted', 'Please accept the payment terms to continue.');
   const q = body.quoted;
   if (!q || !Number.isInteger(q.dueTodayCents) || !Number.isInteger(q.totalCents)) fail('quoted', 'Invalid value.');
-  // Chicos (por posición) a los que se les suma la camiseta en el mes suelto. En el programa ya está incluida.
-  const jerseys = body.jerseys ?? [];
-  if (!Array.isArray(jerseys) || jerseys.length > PROGRAM.maxChildren || new Set(jerseys).size !== jerseys.length
-    || !jerseys.every((i) => Number.isInteger(i) && i >= 0 && i < PROGRAM.maxChildren)) fail('jerseys', 'Invalid value.');
-  return { reference: body.reference, plan: body.plan, jerseys, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
+  const months = body.months ?? 1;
+  if (!Number.isInteger(months) || months < 1 || months > 12) fail('months', 'Choose how many months.');
+  return { reference: body.reference, plan: body.plan, months, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
 }
 
 export const isUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);

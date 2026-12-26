@@ -1,5 +1,5 @@
 /**
- * Pago con PayPal en el navegador (un pago, o programa en 4 pagos).
+ * Pago con PayPal en el navegador (un pago, o el primero hoy y el resto automático).
  *
  * El padre nunca sale de la página: PayPal abre su ventana encima. Que esa ventana se cierre "bien" NO alcanza para dar
  * el pago por hecho: siempre se le pregunta al servidor (/api/checkout/confirm), y él a PayPal. El navegador tampoco
@@ -32,15 +32,16 @@ export const confirmPayment = (reference) => api('/api/checkout/confirm', { refe
 let config = null;
 const sdks = {};
 
-// Cobro único y suscripción necesitan parámetros distintos del SDK: se carga uno por plan, con su propio nombre.
-function loadSdk(plan) {
-  sdks[plan] ||= (async () => {
+// Cobro único y suscripción necesitan parámetros distintos del SDK: se carga uno de cada tipo, con su propio nombre.
+function loadSdk(recurring) {
+  const kind = recurring ? 'subscription' : 'capture';
+  sdks[kind] ||= (async () => {
     config ||= await api('/api/checkout/config');
     if (!config.ok) { config = null; throw new Error('config'); }
-    const ns = `paypal_${plan}`;
+    const ns = `paypal_${kind}`;
     const params = new URLSearchParams({
       'client-id': config.clientId, currency: 'USD', locale: 'en_US', components: 'buttons', 'disable-funding': 'paylater,credit',
-      ...(plan !== 'installments' ? { intent: 'capture' } : { intent: 'subscription', vault: 'true' }),
+      ...(recurring ? { intent: 'subscription', vault: 'true' } : { intent: 'capture' }),
     });
     await new Promise((resolve, reject) => {
       const s = document.createElement('script');
@@ -51,8 +52,8 @@ function loadSdk(plan) {
       document.head.append(s);
     });
     return window[ns];
-  })().catch((err) => { delete sdks[plan]; throw err; });
-  return sdks[plan];
+  })().catch((err) => { delete sdks[kind]; throw err; });
+  return sdks[kind];
 }
 
 /**
@@ -60,8 +61,8 @@ function loadSdk(plan) {
  *   onStarted(reference)  se creó el pago: guardar la referencia para poder recuperarlo
  *   onApproved(reference) el padre aprobó: mostrar la página de confirmación, que verifica con el servidor
  */
-export async function mountPayPal({ plan, container, getCheckout, onStarted, onApproved, onMessage, beforeRender = () => {} }) {
-  const paypal = await loadSdk(plan);
+export async function mountPayPal({ recurring, container, getCheckout, onStarted, onApproved, onMessage, beforeRender = () => {} }) {
+  const paypal = await loadSdk(recurring);
   let reference = null;
   const create = async () => {
     const out = await api('/api/checkout/create', getCheckout());
@@ -80,7 +81,7 @@ export async function mountPayPal({ plan, container, getCheckout, onStarted, onA
       onMessage('');
       return actions.resolve();
     },
-    ...(plan !== 'installments' ? { createOrder: create } : { createSubscription: create }),
+    ...(recurring ? { createSubscription: create } : { createOrder: create }),
     onApprove: async (_data, actions) => {
       onMessage('Confirming your payment. Please don’t close this page.');
       const out = await confirmPayment(reference);

@@ -1,21 +1,17 @@
 /** Tarjeta de una opción de pago (landing y formulario). Los montos salen de pricing.js. */
-import { PROGRAM, money, longDate, listText } from './pricing.js';
+import { PROGRAM, money, quote, maxMonths } from './pricing.js';
 
 export function planCopy(q) {
-  const jersey = q.children > 1 ? 'Yellow training jerseys included.' : 'Yellow training jersey included.';
   const siblings = q.children > 1 ? ` ${PROGRAM.siblingDiscount * 100}% sibling discount applied.` : '';
   if (q.plan === 'full') {
-    return { name: 'Four-month program', badge: 'Limited spots', price: money(q.totalCents), detail: `One payment. ${jersey}${siblings}` };
+    const monthly = quote('month', q.children, undefined, { months: 4 });   // null si ya no quedan 4 meses para comparar
+    const save = monthly ? ` Save ${money(monthly.totalCents - q.totalCents)} compared to paying monthly.` : '';
+    return { name: 'Four-month program', badge: 'Limited spots', price: money(q.totalCents), detail: `One payment. Yellow training jersey${q.children > 1 ? 's' : ''} included.${save}${siblings}` };
   }
-  if (q.plan === 'month') {
-    return { name: 'One month', price: money(q.totalCents), detail: `One payment, no commitment. Training jersey sold separately (${money(PROGRAM.jersey.cents)}).${siblings}` };
-  }
-  const dates = listText(q.installmentDates.map((d) => longDate(d).replace(/, \d{4}$/, '')));
-  return {
-    name: `Four months, ${q.installmentCount + 1} payments`,
-    price: `${q.installmentCount + 1} × ${money(q.installmentCents)}`,
-    detail: `First payment today, then automatic payments on ${dates}. ${money(q.totalCents)} in total. ${jersey}${siblings}`,
-  };
+  const max = maxMonths();
+  const month = q.totalCents - q.jerseys * PROGRAM.jersey.cents;   // la tarjeta muestra la cotización de un mes
+  const jersey = q.jerseys ? ` The first payment also includes the required training jersey (${money(PROGRAM.jersey.cents)}${q.children > 1 ? ' each' : ''}).` : '';
+  return { name: 'Monthly', price: `${money(month)} per month`, detail: `${max > 1 ? `Choose from 1 to ${max} months.` : 'One month.'}${jersey}${siblings}` };
 }
 
 export function planCard(q, { checked = false } = {}) {

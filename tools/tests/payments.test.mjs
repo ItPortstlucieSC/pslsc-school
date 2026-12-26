@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 
 import { validateRegistration, ValidationError, ageOn, isPayPalId, isSubscriptionId, childKey } from '../../server/validate.js';
 import { centsToValue, valueToCents } from '../../server/money.js';
-import { quote, isOpen, monthCovered, acceptanceText, floridaDate, PROGRAM, RELEASE } from '../../pricing.js';
+import { quote, isOpen, maxMonths, acceptanceText, floridaDate, PROGRAM, RELEASE } from '../../pricing.js';
 import { loadConfig, ConfigError } from '../../server/config.js';
 import { createPayPal, PayPalError, extractCapture } from '../../server/paypal.js';
 import { createActiveCampaign, contactFields, AC_FIELDS, AC_LIST } from '../../server/activecampaign.js';
@@ -46,7 +46,8 @@ function fakeDb(clock) {
     async listUnsettled(iso) { return list((r) => ['pending', 'active', 'past_due'].includes(r.status) && (r.paypal_order_id || r.paypal_subscription_id) && r.updated_at < iso); },
     async listAbandoned(iso) { return list((r) => r.status === 'pending' && !r.paypal_order_id && !r.paypal_subscription_id && r.created_at < iso); },
     async listUnsynced() { return list((r) => !['expired', 'failed'].includes(r.status) && r.ac_synced_status !== r.status); },
-    async countProgramChildren() { return list((r) => r.plan !== 'month' && ['active', 'paid', 'past_due'].includes(r.status)).reduce((n, r) => n + r.children.length, 0); },
+    async listJerseyOwners(email) { return list((r) => r.parent_email === email && ['active', 'paid', 'past_due', 'cancelled'].includes(r.status)).flatMap((r) => r.children.filter((c) => c.jersey)); },
+    async countProgramChildren() { return list((r) => r.plan === 'full' && ['active', 'paid', 'past_due'].includes(r.status)).reduce((n, r) => n + r.children.length, 0); },
     async setSynced(id, s) { patch(regs.get(id), { ac_synced_status: s }); },
     async touch(id) { patch(regs.get(id), {}); },
     // Mismas reglas que school_record_payment (el SQL real se prueba aparte, en Postgres).
@@ -118,56 +119,59 @@ const post = (body, { headers = {}, method = 'POST', raw } = {}) => new Request(
 });
 const run = async (handler, body, d, opts) => { const res = await handler(post(body, opts), d); return { status: res.status, ...(await res.json()) }; };
 const submit = (d, body = form()) => run(handleRegistration, body, d);
-const pay = (d, reference, plan, children = 1, over = {}) => {
-  const q = quote(plan, children, floridaDate(d.now())) || { dueTodayCents: 1, totalCents: 1 };
-  return run(handleCreate, { reference, plan, accepted: true, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents }, ...over }, d);
+const pay = (d, reference, plan, children = 1, over = {}) => {   // plan: 'full' o cantidad de meses
+  const months = plan === 'full' ? undefined : plan;
+  const id = plan === 'full' ? 'full' : 'month';
+  const q = quote(id, children, floridaDate(d.now()), { months }) || { dueTodayCents: 1, totalCents: 1 };
+  return run(handleCreate, { reference, plan: id, months, accepted: true, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents }, ...over }, d);
 };
 const confirm = (d, reference) => run(handleConfirm, { reference }, d);
 const start = async (d, plan, body = form()) => { const f = await submit(d, body); return pay(d, f.reference, plan, body.children.length); };
 let ev = 0;
 const hook = async (d, event_type, resource, id = `WH-${ev += 1}`) => (await handleWebhook(post({ id, event_type, resource }), d)).status;
 const cron = async (d) => (await handleReconcile(new Request(ORIGIN, { headers: { authorization: `Bearer ${'c'.repeat(64)}` } }), d)).json();
-const approveSub = (d, id, value = '99.75') => { const s = d.paypal.subs.get(id); s.status = 'ACTIVE'; s.tx.push({ id: `TX${id.slice(-8)}${s.tx.length}`, status: 'COMPLETED', time: `2026-12-2${3 + s.tx.length}`, value, currency: 'USD' }); return s; };
+const approveSub = (d, id, value = '174.99') => { const s = d.paypal.subs.get(id); s.status = 'ACTIVE'; s.tx.push({ id: `TX${id.slice(-8)}${s.tx.length}`, status: 'COMPLETED', time: `2026-12-2${3 + s.tx.length}`, value, currency: 'USD' }); return s; };
 
 /* ------------------------------------------------------------------ precios */
 
-test('precios: programa de 399 en 1 o 4 pagos con camiseta, o un mes a 130 con la camiseta aparte', () => {
+test('precios: 399 todo junto con camiseta; mensual 130 y la camiseta obligatoria en el primer pago', () => {
   const full = quote('full', 1, TODAY);
-  assert.deepEqual([full.dueTodayCents, full.totalCents, full.jerseys], [39900, 39900, 1]);
-  const q = quote('installments', 1, TODAY);
-  assert.deepEqual([q.dueTodayCents, q.installmentCents, q.installmentCount, q.totalCents, q.jerseys], [9975, 9975, 3, 39900, 1]);
-  assert.deepEqual(q.installmentDates, ['2027-02-01', '2027-03-01', '2027-04-01']);
-  const m = quote('month', 1, TODAY);
-  assert.deepEqual([m.dueTodayCents, m.totalCents, m.installmentCount, m.jerseys], [13000, 13000, 0, 0]);
-  assert.equal(quote('month', 1, TODAY, 1).totalCents, 17499);
+  assert.deepEqual([full.dueTodayCents, full.totalCents, full.installmentCount, full.jerseys], [39900, 39900, 0, 1]);
+  const one = quote('month', 1, TODAY);
+  assert.deepEqual([one.dueTodayCents, one.totalCents, one.installmentCount], [17499, 17499, 0]);
+  const four = quote('month', 1, TODAY, { months: 4 });
+  assert.deepEqual([four.dueTodayCents, four.installmentCents, four.installmentCount, four.totalCents], [17499, 13000, 3, 56499]);
+  assert.deepEqual(four.installmentDates, ['2027-02-11', '2027-03-11', '2027-04-11']);
+  assert.deepEqual(four.covers, { from: '2027-01-11', to: '2027-05-10' });
+  assert.equal(quote('month', 1, TODAY, { jerseys: 0 }).totalCents, 13000);   // ya la tenía
+  assert.equal(quote('installments', 1, TODAY), null);                        // el programa no se vende en cuotas
 });
 
-test('precios: 20% por hermano desde el segundo, sin tocar la camiseta suelta, y las cuotas suman justo', () => {
+test('precios: 20% por hermano desde el segundo, sin tocar la camiseta aparte', () => {
   assert.equal(quote('full', 2, TODAY).totalCents, 39900 + 31920);
-  assert.equal(quote('month', 3, TODAY, 2).totalCents, 13000 + 2 * 10400 + 2 * 4499);
-  for (let n = 1; n <= PROGRAM.maxChildren; n += 1) {
-    const q = quote('installments', n, TODAY);
-    assert.equal(q.dueTodayCents + q.installmentCents * 3, quote('full', n, TODAY).totalCents);
-  }
+  const q = quote('month', 3, TODAY, { months: 2 });
+  assert.equal(q.installmentCents, 13000 + 2 * 10400);
+  assert.equal(q.totalCents, 2 * 33800 + 3 * 4499);
 });
 
-test('precios: el programa se vende hasta el 31 de enero; después, un mes suelto', () => {
-  assert.ok(quote('full', 1, '2027-01-31') && quote('installments', 1, '2027-01-31'));
+test('mensual: se puede empezar más tarde y nunca pasa de mitad de mayo', () => {
+  assert.deepEqual(['2026-12-26', '2027-01-15', '2027-02-01', '2027-03-01', '2027-04-15', '2027-04-17'].map(maxMonths), [4, 4, 3, 2, 1, 0]);
+  for (let d = Date.parse('2026-12-01'); d < Date.parse('2027-05-20'); d += 86_400_000) {
+    const date = new Date(d).toISOString().slice(0, 10);
+    for (let months = 1; months <= maxMonths(date); months += 1) {
+      const q = quote('month', 1, date, { months });
+      assert.ok(q.covers.to <= PROGRAM.endsOn && q.installmentDates.length === months - 1, date);
+      assert.ok(q.installmentDates.every((x) => x > date && x <= q.covers.to), date);
+    }
+    assert.equal(quote('month', 1, date, { months: maxMonths(date) + 1 }), null);
+  }
+  assert.deepEqual(quote('month', 1, '2027-01-31', { months: 3 }).installmentDates, ['2027-02-28', '2027-03-28']);
+  assert.ok(quote('full', 1, '2027-01-31'));
   assert.equal(quote('full', 1, '2027-02-01'), null);
-  assert.equal(quote('installments', 1, '2027-02-01'), null);
-  assert.equal(quote('month', 1, '2027-03-05').totalCents, 13000);
-  assert.ok(isOpen('2027-04-11') && !isOpen('2027-04-12') && !isOpen('2026-11-30'));
+  assert.ok(isOpen('2027-04-16') && !isOpen('2027-04-17') && !isOpen('2026-11-30'));
+  for (const months of [0, 1.5, '2', -1]) assert.equal(quote('month', 1, TODAY, { months }), null);
   assert.equal(quote('full', 0, TODAY), null);
   assert.equal(quote('full', PROGRAM.maxChildren + 1, TODAY), null);
-  assert.equal(quote('month', 1, TODAY, 2), null);
-  assert.equal(quote('gratis', 1, TODAY), null);
-});
-
-test('precios: qué días cubre un mes suelto', () => {
-  assert.deepEqual(monthCovered(TODAY), { from: '2027-01-11', to: '2027-02-10' });          // antes de empezar: desde el 11/1
-  assert.deepEqual(monthCovered('2027-02-15'), { from: '2027-02-15', to: '2027-03-14' });
-  assert.deepEqual(monthCovered('2027-01-31'), { from: '2027-01-31', to: '2027-02-28' });
-  assert.deepEqual(monthCovered('2027-04-11'), { from: '2027-04-11', to: '2027-05-10' });
 });
 
 test('precios: el tramo se decide con la hora de Florida', () => {
@@ -175,8 +179,9 @@ test('precios: el tramo se decide con la hora de Florida', () => {
 });
 
 test('precios: el texto que se acepta dice montos, fechas, camiseta y que no se renueva', () => {
-  assert.equal(acceptanceText(quote('installments', 1, TODAY)), 'I agree to pay $99.75 today for the full four-month program, including 1 yellow training jersey, and I authorize 3 automatic payments of $99.75 on February 1, 2027, March 1, 2027, and April 1, 2027 ($399 in total). Payments stop after that and do not renew.');
-  assert.equal(acceptanceText(quote('month', 1, TODAY)), 'I agree to pay $130 today for one month, from January 11, 2027 to February 10, 2027. This is a one-time payment and it does not renew.');
+  assert.equal(acceptanceText(quote('month', 1, TODAY, { months: 3 })), 'I am registering for 3 months, from January 11, 2027 to April 10, 2027. I agree to pay $174.99 today, including 1 yellow training jersey, and I authorize 2 automatic payments of $130 on February 11, 2027 and March 11, 2027 ($434.99 in total). Payments stop after that and do not renew.');
+  assert.equal(acceptanceText(quote('month', 1, TODAY)), 'I agree to pay $174.99 today for one month, from January 11, 2027 to February 10, 2027, including 1 yellow training jersey. This is a one-time payment and it does not renew.');
+  assert.match(acceptanceText(quote('month', 1, TODAY, { months: 2 })), /one automatic payment of \$130 on February 11, 2027 \(/);
   assert.match(acceptanceText(quote('full', 2, TODAY)), /\$718.20 today.*2 yellow training jerseys.*does not renew/);
 });
 
@@ -237,7 +242,7 @@ test('formulario: guarda, manda a ActiveCampaign y no devuelve datos personales'
   const d = setup();
   const out = await submit(d);
   assert.equal(out.status, 200);
-  assert.deepEqual(Object.keys(out).sort(), ['ok', 'reference', 'status']);
+  assert.deepEqual(Object.keys(out).sort(), ['jerseysOwned', 'ok', 'reference', 'status']);
   assert.deepEqual(d.synced, [{ status: 'pending', email: 'ana.perez@example.com', children: ['Leo'] }]);
 });
 
@@ -389,105 +394,105 @@ test('un hermano que se suma después no pisa al primero en ActiveCampaign', asy
 test('cambiar de plan después de abrir PayPal crea otro pago y no mezcla montos', async () => {
   const d = setup();
   const a = await start(d, 'full');
-  const b = await pay(d, a.reference, 'installments');
+  const b = await pay(d, a.reference, 4);
   assert.equal(b.status, 200);
   assert.notEqual(a.reference, b.reference);
   assert.equal(d.db.regs.get(a.reference).total_cents, 39900);
   assert.equal(d.db.regs.get(b.reference).installment_count, 3);
 });
 
-/* ------------------------------------------------------------------ programa en 4 pagos */
+/* ------------------------------------------------------------------ mensual */
 
-test('cuotas: 99,75 hoy, tres iguales y termina', async () => {
+test('mensual de 4: 130 + camiseta hoy, tres de 130 y termina', async () => {
   const d = setup();
-  const p = await start(d, 'installments');
+  const p = await start(d, 4);
   const { args } = d.paypal.subs.get(p.paypalId);
-  assert.deepEqual([args.enrollmentCents, args.installmentCents, args.count, args.firstDate], [9975, 9975, 3, '2027-02-01']);
+  assert.deepEqual([args.enrollmentCents, args.installmentCents, args.count, args.firstDate], [17499, 13000, 3, '2027-02-11']);
   assert.equal((await confirm(d, p.reference)).state, 'processing');
   d.paypal.subs.get(p.paypalId).status = 'ACTIVE';
   assert.equal((await confirm(d, p.reference)).state, 'processing');        // aprobada, pero la matrícula todavía no entró
   approveSub(d, p.paypalId);
   assert.equal((await confirm(d, p.reference)).state, 'enrolled');
   const reg = d.db.regs.get(p.reference);
-  assert.deepEqual([reg.status, reg.paid_cents], ['active', 9975]);
+  assert.deepEqual([reg.status, reg.paid_cents], ['active', 17499]);
 
-  const sale = (id) => ({ id, billing_agreement_id: p.paypalId, amount: { total: '99.75', currency: 'USD' } });
+  const sale = (id) => ({ id, billing_agreement_id: p.paypalId, amount: { total: '130.00', currency: 'USD' } });
   await hook(d, 'PAYMENT.SALE.COMPLETED', sale('SALE1'));
   await hook(d, 'PAYMENT.SALE.COMPLETED', sale('SALE1'));                   // PayPal repite avisos: no suma dos veces
-  assert.deepEqual([reg.status, reg.paid_cents], ['active', 19950]);
+  assert.deepEqual([reg.status, reg.paid_cents], ['active', 30499]);
   await hook(d, 'PAYMENT.SALE.COMPLETED', sale('SALE2'));
   await hook(d, 'PAYMENT.SALE.COMPLETED', sale('SALE3'));
-  assert.deepEqual([reg.status, reg.paid_cents], ['paid', 39900]);
+  assert.deepEqual([reg.status, reg.paid_cents], ['paid', 56499]);
   assert.deepEqual(d.synced.map((s) => s.status), ['pending', 'active', 'paid']);
 });
 
-test('cuotas: el plan de PayPal se crea una sola vez', async () => {
+test('mensual: el plan de PayPal se crea una sola vez', async () => {
   const d = setup();
-  await start(d, 'installments');
-  await start(d, 'installments', form({ parent: { ...form().parent, email: 'otro@example.com' } }));
+  await start(d, 4);
+  await start(d, 4, form({ parent: { ...form().parent, email: 'otro@example.com' } }));
   assert.equal(d.paypal.plans, 1);
 });
 
-test('cuotas: el aviso de la matrícula llega antes que la lista de PayPal', async () => {
+test('mensual: el aviso de la matrícula llega antes que la lista de PayPal', async () => {
   const d = setup();
-  const p = await start(d, 'installments');
-  await hook(d, 'PAYMENT.SALE.COMPLETED', { id: 'FEE1', billing_agreement_id: p.paypalId, amount: { total: '99.75', currency: 'USD' } });
+  const p = await start(d, 4);
+  await hook(d, 'PAYMENT.SALE.COMPLETED', { id: 'FEE1', billing_agreement_id: p.paypalId, amount: { total: '174.99', currency: 'USD' } });
   assert.equal((await confirm(d, p.reference)).state, 'enrolled');
 });
 
-test('cuotas: falla una -> past_due y avisa a AC; si después se cobra, vuelve', async () => {
+test('mensual: falla una -> past_due y avisa a AC; si después se cobra, vuelve', async () => {
   const d = setup();
-  const p = await start(d, 'installments');
+  const p = await start(d, 4);
   approveSub(d, p.paypalId); await confirm(d, p.reference);
   const reg = d.db.regs.get(p.reference);
   await hook(d, 'BILLING.SUBSCRIPTION.PAYMENT.FAILED', { id: p.paypalId });
   assert.equal(reg.status, 'past_due');
   assert.equal(d.synced.at(-1).status, 'past_due');
-  await hook(d, 'PAYMENT.SALE.COMPLETED', { id: 'S9', billing_agreement_id: p.paypalId, amount: { total: '99.75', currency: 'USD' } });
+  await hook(d, 'PAYMENT.SALE.COMPLETED', { id: 'S9', billing_agreement_id: p.paypalId, amount: { total: '130.00', currency: 'USD' } });
   assert.equal(reg.status, 'active');
 });
 
-test('cuotas: matrícula rechazada -> no inscripto; cancelar a mitad -> cancelled', async () => {
+test('mensual: matrícula rechazada -> no inscripto; cancelar a mitad -> cancelled', async () => {
   const d = setup();
-  const p = await start(d, 'installments');
+  const p = await start(d, 4);
   d.paypal.subs.get(p.paypalId).status = 'CANCELLED';
   assert.equal((await confirm(d, p.reference)).state, 'not_paid');
-  const q = await pay(d, p.reference, 'installments');
+  const q = await pay(d, p.reference, 4);
   approveSub(d, q.paypalId); await confirm(d, q.reference);
   d.paypal.subs.get(q.paypalId).status = 'CANCELLED';
   await hook(d, 'BILLING.SUBSCRIPTION.CANCELLED', { id: q.paypalId });
   assert.equal(d.db.regs.get(q.reference).status, 'cancelled');
 });
 
-test('camiseta: en el mes suelto se elige por chico; en el programa viene incluida', async () => {
+test('camiseta: siempre se cobra la primera vez, y al que ya la tiene no se le cobra de nuevo', async () => {
   const d = setup();
-  const f = await submit(d, form({ children: [kid(), kid({ firstName: 'Mia' })] }));
-  const q = quote('month', 2, TODAY, 1);
-  const ask = (over) => run(handleCreate, { reference: f.reference, plan: 'month', accepted: true, jerseys: [1], quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents }, ...over }, d);
-  assert.equal((await ask({ jerseys: [] })).code, 'PRICE_CHANGED');
-  for (const jerseys of [[1, 1], [2], ['0'], 1]) assert.equal((await ask({ jerseys })).status, 400);
-  const p = await ask();
-  assert.equal(d.paypal.orders.get(p.paypalId).value, '278.99');
-  assert.deepEqual(d.db.regs.get(p.reference).children.map((c) => c.jersey), [false, true]);
+  const p = await start(d, 1);
+  assert.equal(d.paypal.orders.get(p.paypalId).value, '174.99');              // un mes: pago único, no suscripción
+  assert.equal(d.paypal.subs.size, 0);
   d.paypal.orders.get(p.paypalId).status = 'APPROVED';
   const out = await confirm(d, p.reference);
   assert.deepEqual([out.state, out.jerseys, d.db.regs.get(p.reference).status], ['enrolled', 1, 'paid']);
-  for (const plan of ['full', 'installments']) {
-    const r = await start(d, plan, form({ parent: { ...form().parent, email: `${plan}@example.com` } }));
-    assert.equal(d.db.regs.get(r.reference).children[0].jersey, true);
-  }
-});
 
-test('mes suelto: no se paga dos veces el mismo mes, y al vencer se puede volver a inscribir', async () => {
-  const d = setup();
-  const p = await start(d, 'month');
-  d.paypal.orders.get(p.paypalId).status = 'APPROVED';
-  await confirm(d, p.reference);
-  const again = await submit(d);
+  const again = await submit(d);                                             // mismo mes: no se paga dos veces
   assert.equal(again.code, 'ALREADY_ENROLLED');
   assert.match(again.message, /until February 10, 2027/);
-  d.advance(50 * 86_400_000);                                               // 11 de febrero
-  assert.equal((await start(d, 'month')).status, 200);
+  d.advance(50 * 86_400_000);                                               // 11 de febrero: sigue otro mes, con un hermano nuevo
+  const f = await submit(d, form({ children: [kid(), kid({ firstName: 'Mia' })] }));
+  assert.deepEqual([f.status, f.jerseysOwned], [200, 1]);
+  assert.equal((await pay(d, f.reference, 1, 2)).code, 'PRICE_CHANGED');      // la página no puede mostrar dos camisetas
+  const q = quote('month', 2, '2027-02-11', { jerseys: 1 });
+  const r = await pay(d, f.reference, 1, 2, { quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } });
+  assert.equal(d.paypal.orders.get(r.paypalId).value, '278.99');
+  assert.deepEqual(d.db.regs.get(r.reference).children.map((c) => c.jersey), [false, true]);
+});
+
+test('mensual: el servidor no acepta meses de más ni cuotas del programa', async () => {
+  const d = setup();
+  const f = await submit(d);
+  assert.equal((await pay(d, f.reference, 5)).code, 'PLAN_UNAVAILABLE');
+  assert.equal((await pay(d, f.reference, 1, 1, { months: 0 })).status, 400);
+  assert.equal((await pay(d, f.reference, 1, 1, { plan: 'installments' })).status, 400);
+  assert.equal((await pay(d, f.reference, 2, 1, { months: 1 })).code, 'PRICE_CHANGED');
 });
 
 test('WhatsApp: el link sale solo cuando ya pagó', async () => {
@@ -606,7 +611,7 @@ test('ActiveCampaign: un contacto por mail, campos por etiqueta, nota y tag al f
   };
   const missing = [];
   const ac = createActiveCampaign({ url: 'https://a.api-us1.com', apiKey: 'k', test: true, fetchImpl, onMissing: (m) => missing.push(...m) });
-  const reg = { id: 'ref', status: 'active', plan: 'installments', paid_cents: 10000, total_cents: 27000, parent_email: 'a@b.co', parent_first_name: 'Ana', parent_last_name: 'P', parent_phone: '772', zip: '34986', children: [kid({ medical: 'Asthma' })] };
+  const reg = { id: 'ref', status: 'active', plan: 'month', paid_cents: 10000, total_cents: 27000, parent_email: 'a@b.co', parent_first_name: 'Ana', parent_last_name: 'P', parent_phone: '772', zip: '34986', children: [kid({ medical: 'Asthma' })] };
   const kids = Array.from({ length: 5 }, (_, i) => kid({ firstName: `Kid${i}`, medical: 'Asthma' }));
   await ac.sync(reg, kids);
   const sync = calls.find((c) => c.path === 'contact/sync').body.contact;

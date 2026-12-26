@@ -5,7 +5,7 @@
  * Flujo:
  *   1. POST /api/registration       valida el formulario, lo guarda (pending) y lo manda a ActiveCampaign.
  *   2. POST /api/checkout/create    calcula el monto EN EL SERVIDOR y crea en PayPal la orden (pago único) o la
- *                                   suscripción finita (programa en 4 pagos: el primero hoy, el resto automático).
+ *                                   suscripción finita (mensual de 2 meses o más: el primero hoy, el resto automático).
  *   3. El padre paga en la ventana de PayPal, sin salir de la página.
  *   4. POST /api/checkout/confirm   el servidor le pregunta a PayPal si cobró. Es la ÚNICA forma de que la página diga
  *                                   "confirmado". Se puede llamar las veces que haga falta.
@@ -17,7 +17,7 @@
 
 import { HttpError, json, errorResponse, corsHeaders, readJsonObject, readText, requireMethod, clientIp, safeEqual } from './http.js';
 import { validateRegistration, validateCheckout, ValidationError, childKey, isUuid, isPayPalId, isSubscriptionId } from './validate.js';
-import { PROGRAM, RELEASE, quote, isOpen, acceptanceText, floridaDate, monthCovered, longDate } from '../pricing.js';
+import { PROGRAM, RELEASE, quote, isOpen, acceptanceText, floridaDate, monthsCovered, longDate } from '../pricing.js';
 import { valueToCents } from './money.js';
 import { PayPalError, extractCapture } from './paypal.js';
 import { log, errInfo, maskEmail } from './log.js';
@@ -78,10 +78,10 @@ async function publicPost(request, deps, name, limit, fn) {
   }
 }
 
-/** Hasta qué día tiene lugar una inscripción de un mes suelto. */
-const monthEnds = (reg) => monthCovered(floridaDate(Date.parse(reg.created_at))).to;
+/** Hasta qué día tiene lugar una inscripción mensual. */
+const monthEnds = (reg) => monthsCovered(floridaDate(Date.parse(reg.created_at)), reg.installment_count + 1).to;
 
-/** Un chico que ya tiene lugar no se vuelve a inscribir ni a cobrar. Con un mes suelto vencido sí puede volver a pagar. */
+/** Un chico que ya tiene lugar no se vuelve a inscribir ni a cobrar. Cuando se le terminan los meses, sí puede volver a inscribirse. */
 async function rejectIfEnrolled(db, email, children, today) {
   const taken = new Map();
   for (const r of await db.listEnrolled(email)) {
@@ -92,6 +92,12 @@ async function rejectIfEnrolled(db, email, children, today) {
   const reg = dup && taken.get(childKey(dup));
   if (reg?.plan === 'month') throw new HttpError(409, 'ALREADY_ENROLLED', `${dup.firstName} is already enrolled until ${longDate(monthEnds(reg))}. You can register again after that date.`);
   if (dup) throw new HttpError(409, 'ALREADY_ENROLLED', `${dup.firstName} is already enrolled with this email, so there is nothing else to pay. Check your inbox for the confirmation.`);
+}
+
+/** Por chico: ¿ya tiene la camiseta de una inscripción anterior? No se le vuelve a cobrar. */
+async function ownsJersey(db, email, children) {
+  const owners = new Set((await db.listJerseyOwners(email)).map(childKey));
+  return children.map((c) => owners.has(childKey(c)));
 }
 
 /** Manda el estado actual a ActiveCampaign. Nunca lanza: si falla, lo reintenta el cron. */
@@ -151,7 +157,8 @@ export function handleRegistration(request, deps) {
     });
     log.info('form_submitted', { registrationId: reg.id, children: form.children.length, email: maskEmail(form.parent.email) });
     await syncToActiveCampaign(reg.id, deps);
-    return [200, { reference: reg.id }];
+    const owns = await ownsJersey(db, form.parent.email, form.children);
+    return [200, { reference: reg.id, jerseysOwned: owns.filter(Boolean).length }];
   });
 }
 
@@ -159,7 +166,7 @@ export function handleRegistration(request, deps) {
 
 async function installmentPlanId(deps, price) {
   const { config, db, paypal } = deps;
-  const key = `${config.paypal.env}-${config.paypal.clientId.slice(0, 16)}-${PROGRAM.id}-program-${price.installmentCount}`;
+  const key = `${config.paypal.env}-${config.paypal.clientId.slice(0, 16)}-${PROGRAM.id}-monthly-${price.installmentCount}`;
   const saved = await db.getSetting(`paypal_plan:${key}`);
   if (saved) return saved;
   const plan = await paypal.createInstallmentPlan({
@@ -171,22 +178,22 @@ async function installmentPlanId(deps, price) {
 export function handleCreate(request, deps) {
   const { config, db, paypal } = deps;
   return publicPost(request, deps, 'create', LIMITS.createPerIp, async (ip) => {
-    const { reference, plan, jerseys, quoted } = validateCheckout(await readJsonObject(request, 1024));
+    const { reference, plan, months, quoted } = validateCheckout(await readJsonObject(request, 1024));
     let reg = await db.getById(reference);
     if (!reg) throw new HttpError(404, 'NOT_FOUND', 'Please fill in the form again.');
     if (ENROLLED.includes(reg.status)) throw new HttpError(409, 'ALREADY_ENROLLED', 'This registration is already paid.');
     if (config.paypal.env === 'live' && !PROGRAM.liveReady) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
 
-    if (jerseys.some((i) => i >= reg.children.length)) throw new HttpError(400, 'VALIDATION', 'Please reload the page and try again.');
     const today = floridaDate(deps.now());
-    const price = quote(plan, reg.children.length, today, plan === 'month' ? jerseys.length : 0);
+    const owns = await ownsJersey(db, reg.parent_email, reg.children);
+    const price = quote(plan, reg.children.length, today, { months, jerseys: owns.filter((o) => !o).length });
     if (!price) throw new HttpError(400, 'PLAN_UNAVAILABLE', 'This payment option is not available right now. Please choose another one.');
     if (price.dueTodayCents !== quoted.dueTodayCents || price.totalCents !== quoted.totalCents) {
       throw new HttpError(409, 'PRICE_CHANGED', 'The price was updated. Please reload the page and review it before paying.');
     }
     await rejectIfEnrolled(db, reg.parent_email, reg.children, today);
-    if (plan !== 'month' && PROGRAM.programSpots !== null && await db.countProgramChildren() + reg.children.length > PROGRAM.programSpots) {
-      throw new HttpError(409, 'SOLD_OUT', 'The four-month program is sold out. You can still register for one month.');
+    if (plan === 'full' && PROGRAM.programSpots !== null && await db.countProgramChildren() + reg.children.length > PROGRAM.programSpots) {
+      throw new HttpError(409, 'SOLD_OUT', 'The four-month program is sold out. You can still register with the monthly option.');
     }
 
     // Una inscripción tiene un solo pago de PayPal. Si ya empezó otro (cerró la ventana, cambió de plan), sigue en una copia.
@@ -196,7 +203,7 @@ export function handleCreate(request, deps) {
     }
     reg = await db.setPlan(reg.id, {
       plan, currency: price.currency, amount_cents: price.dueTodayCents, total_cents: price.totalCents,
-      children: reg.children.map((c, i) => ({ ...c, jersey: plan !== 'month' || jerseys.includes(i) })),   // para el preencargo
+      children: reg.children.map((c, i) => ({ ...c, jersey: plan === 'full' || !owns[i] })),   // para el preencargo
       installment_cents: price.installmentCents, installment_count: price.installmentCount,
       consent: { ...reg.consent, payment: acceptanceText(price), paymentAt: new Date(deps.now()).toISOString(), paymentIp: ip },
     });

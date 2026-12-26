@@ -5,7 +5,7 @@
 import { CONFIG } from './config.js';
 import { initAnalytics, track } from './analytics.js';
 import { readUtms } from './form.js';
-import { PROGRAM, PLANS, RELEASE, quote, isOpen, money, acceptanceText } from './pricing.js';
+import { PROGRAM, PLANS, RELEASE, quote, isOpen, maxMonths, acceptanceText } from './pricing.js';
 import { planCard } from './plans.js';
 import { api, confirmPayment, mountPayPal } from './checkout.js';
 
@@ -14,7 +14,7 @@ const form = $('[data-step="details"]');
 const payment = $('[data-step="payment"]');
 const childrenBox = $('[data-children]');
 const plansBox = $('[data-plans]');
-const jerseysBox = $('[data-jerseys]');
+const monthsBox = $('[data-months]');
 const accept = $('[data-accept]');
 
 // Referencia del último pago empezado: si el padre cierra o recarga, se puede saber si quedó pago.
@@ -167,6 +167,7 @@ async function submitDetails(event) {
     return;
   }
   reference = out.reference;
+  jerseysOwned = out.jerseysOwned;
   $('[data-summary]').textContent = `${data.children.map((c) => `${c.firstName} ${c.lastName}`).join(', ')} · ${data.parent.email}`;
   showPayment();
 }
@@ -174,17 +175,18 @@ async function submitDetails(event) {
 /* ---------- Paso 2 ---------- */
 
 const selectedPlan = () => $('input:checked', plansBox)?.value;
-// Posición de cada chico al que se le suma la camiseta (solo en el mes suelto; en el programa viene incluida).
-const wantedJerseys = () => (selectedPlan() === 'month' ? [...jerseysBox.querySelectorAll('input:checked')].map((i) => Number(i.value)) : []);
-const currentQuote = () => quote(selectedPlan(), childBlocks().length, undefined, wantedJerseys().length);
+const selectedMonths = () => Number($('input:checked', monthsBox)?.value) || 1;
+let jerseysOwned = 0;   // chicos que ya tienen la camiseta de un mes anterior (lo dice el servidor)
+const quoteFor = (plan, months = 1) => quote(plan, childBlocks().length, undefined, { months, jerseys: childBlocks().length - jerseysOwned });
+const currentQuote = () => quoteFor(selectedPlan(), selectedMonths());
 
-function fillJerseys() {
-  jerseysBox.querySelectorAll('label').forEach((el) => el.remove());
-  jerseysBox.append(...childBlocks().map((block, i) => {
-    const label = Object.assign(document.createElement('label'), { className: 'check' });
-    const name = $('[data-name="firstName"]', block).value.trim();
-    label.append(Object.assign(document.createElement('input'), { type: 'checkbox', value: i }),
-      Object.assign(document.createElement('span'), { textContent: `Yes, for ${name} (${money(PROGRAM.jersey.cents)})` }));
+function fillMonths() {
+  const wanted = selectedMonths();
+  monthsBox.querySelectorAll('label').forEach((el) => el.remove());
+  monthsBox.append(...Array.from({ length: maxMonths() }, (_, i) => {
+    const label = Object.assign(document.createElement('label'), { className: 'months__opt' });
+    label.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'months', value: i + 1, defaultChecked: i + 1 === wanted }),
+      Object.assign(document.createElement('span'), { textContent: i ? `${i + 1} months` : '1 month' }));
     return label;
   }));
 }
@@ -199,16 +201,16 @@ function updateTerms() {
 function getCheckout() {
   const q = currentQuote();
   if (!q || !accept.checked) return null;
-  return { reference, plan: q.plan, jerseys: wantedJerseys(), accepted: true, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
+  return { reference, plan: q.plan, months: q.plan === 'month' ? q.months : undefined, accepted: true, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
 }
 
 function showPayment() {
   const wanted = selectedPlan() || new URLSearchParams(window.location.search).get('plan');
-  const quotes = PLANS.map((p) => quote(p, childBlocks().length)).filter(Boolean);
+  const quotes = PLANS.map((p) => quoteFor(p)).filter(Boolean);
   const chosen = quotes.some((q) => q.plan === wanted) ? wanted : quotes[0]?.plan;
   plansBox.querySelectorAll('.plan').forEach((el) => el.remove());
   plansBox.append(...quotes.map((q) => planCard(q, { checked: q.plan === chosen })));
-  fillJerseys();
+  fillMonths();
   form.hidden = true;
   payment.hidden = false;
   $('#pay-title').focus({ preventScroll: true });
@@ -220,7 +222,7 @@ let mounting = 0;
 let unmount = null;
 
 async function selectPlan() {
-  jerseysBox.hidden = selectedPlan() !== 'month';
+  monthsBox.hidden = selectedPlan() !== 'month';
   updateTerms();
   const turn = mounting += 1;
   await unmount?.();
@@ -230,7 +232,7 @@ async function selectPlan() {
   const slot = document.createElement('div');
   try {
     const close = await mountPayPal({
-      plan: selectedPlan(),
+      recurring: currentQuote().installmentCount > 0,
       container: slot,
       getCheckout,
       onStarted: (ref) => {
@@ -287,7 +289,7 @@ if (!isOpen()) {
   });
   $('[data-edit]').addEventListener('click', () => { payment.hidden = true; form.hidden = false; form.elements.firstName.focus(); });
   plansBox.addEventListener('change', selectPlan);
-  jerseysBox.addEventListener('change', updateTerms);
+  monthsBox.addEventListener('change', selectPlan);
   recover();
 }
 initAnalytics(CONFIG.analytics);

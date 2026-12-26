@@ -85,9 +85,15 @@ export function createDb({ url, serviceKey, fetchImpl = fetch }) {
       return rest('GET', `${TABLE}?parent_email=eq.${enc(email)}&status=in.(active,paid,past_due)&select=*&order=created_at.asc&limit=20`);
     },
 
+    /** Chicos de un mail que ya recibieron la camiseta, aunque después hayan cancelado. */
+    async listJerseyOwners(email) {
+      const rows = await rest('GET', `${TABLE}?parent_email=eq.${enc(email)}&status=in.(active,paid,past_due,cancelled)&select=children&limit=50`);
+      return rows.flatMap((r) => r.children.filter((c) => c.jersey));
+    },
+
     /** Chicos que ya tienen lugar con el programa de 4 meses (para el cupo). */
     async countProgramChildren() {
-      const rows = await rest('GET', `${TABLE}?plan=in.(full,installments)&status=in.(active,paid,past_due)&select=children`);
+      const rows = await rest('GET', `${TABLE}?plan=eq.full&status=in.(active,paid,past_due)&select=children`);
       return rows.reduce((n, r) => n + r.children.length, 0);
     },
 

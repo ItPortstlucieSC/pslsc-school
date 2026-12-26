@@ -1,17 +1,20 @@
 # Inscripción y pagos de la Soccer School (PayPal)
 
-La inscripción se completa y se paga en `/register`. Hay tres opciones, por chico:
+La inscripción se completa y se paga en `/register`. Hay dos opciones, por chico:
 
-| Opción | Hoy | Después | Total | Camiseta amarilla |
-|---|---|---|---|---|
-| Programa de 4 meses | $399 | nada | $399 | incluida |
-| Programa en 4 pagos | $99.75 | $99.75 el 1/2, 1/3 y 1/4 | $399 | incluida |
-| Un mes suelto | $130 | nada, no se renueva | $130 | opcional, $44.99 |
+| Opción | Hoy | Después | Camiseta amarilla |
+|---|---|---|---|
+| Programa de 4 meses | $399, en un solo pago | nada | incluida |
+| Mensual, de 1 a 4 meses | $130 + $44.99 | $130 cada mes elegido; termina solo | obligatoria, en el primer pago |
 
-Hermanos en la misma inscripción: 20% desde el segundo chico (no aplica a la camiseta suelta). El programa se vende hasta el
-31/1; después queda el mes suelto. El mes corre desde el día de la inscripción (o desde el 11/1) y, al vencer, el mismo chico
-puede volver a inscribirse. Precios, fechas, cupo (`programSpots`), deslinde (`RELEASE`) y cierre se cambian en `pricing.js`;
-los precios están además en las preguntas frecuentes de `index.html`.
+- El programa no se vende en cuotas: la camiseta va incluida y podrían cortar los pagos después de recibirla.
+- Mensual: un mes es un pago único; dos o más, una suscripción de PayPal con cantidad fija de cobros. Corre desde el día de la
+  inscripción (o desde el 11/1) y no puede pasar de `endsOn` (15/5). Al terminar, el chico puede volver a inscribirse, y si ya
+  tiene la camiseta no se le cobra de nuevo.
+- Hermanos en la misma inscripción: 20% desde el segundo chico, sin tocar la camiseta aparte.
+- El programa se vende hasta el 31/1. Precios, fechas, cupo (`programSpots`) y deslinde (`RELEASE`) se cambian en `pricing.js`;
+  los precios están además en las preguntas frecuentes de `index.html`.
+
 Mientras `liveReady` sea `false`, el servidor no cobra con PayPal live.
 
 ## Cómo se sabe que el padre pagó
@@ -38,7 +41,7 @@ manda el evento `Purchase` con el monto, una vez por inscripción: no agregar ot
 
 ## Estados (`school_registrations.status`)
 
-`pending` formulario sin pagar · `active` primera cuota paga, faltan cuotas · `paid` todo pago · `past_due` falló una cuota ·
+`pending` formulario sin pagar · `active` primer mes pago, faltan meses · `paid` todo pago · `past_due` falló una cuota ·
 `cancelled` cortó los pagos antes de terminar · `review` mirar a mano · `refunded` / `reversed` · `failed` / `expired`.
 Tienen lugar: `active`, `paid` y `past_due`.
 

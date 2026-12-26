@@ -25,9 +25,14 @@ select.input {
 .dob .input { min-width: 0; padding-left: 12px; padding-right: 28px; background-position: right 8px center; }
 .field--full { grid-column: 1 / -1; }
 textarea.input { height: auto; min-height: 76px; padding-block: 12px; resize: vertical; }
-.jerseys { margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
-.jerseys legend { padding: 0; font-weight: 700; }
-.jerseys .check { margin-top: 8px; }
+.months { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
+.months[hidden] { display: none; }
+.months legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
+.months__opt { position: relative; flex: 1 1 calc(50% - 8px); cursor: pointer; }
+.months__opt input { position: absolute; opacity: 0; pointer-events: none; }
+.months__opt span { display: block; padding: 11px 8px; border: 2px solid var(--line); border-radius: 12px; font-size: 16px; font-weight: 700; text-align: center; }
+.months__opt input:checked + span { border-color: var(--ink); background: #f6fffd; }
+.months__opt input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 2px; }
 .link { min-height: 32px; padding: 4px 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .link[data-add-child] { margin-top: 16px; }
 .flow .check { font-size: 16px; }
@@ -57,4 +62,5 @@ textarea.input { height: auto; min-height: 76px; padding-block: 12px; resize: ve
 @media (min-width: 600px) {
   .cols { grid-template-columns: 1fr 1fr; }
   .flow .card { padding: 36px; }
+  .months__opt { flex-basis: 100px; }
 }
