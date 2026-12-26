@@ -47,12 +47,13 @@
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scrollbar-gutter: stable; } /* gutter fijo: al sacar el overflow:hidden del intro no aparece la barra y no salta todo (CLS 0,83 en PageSpeed) */
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--ink); /* es lo que asoma en iPhone detrás de la hora y debajo del pie */
   color: var(--ink);
   font-family: var(--font-body);
   font-size: 17px;
   line-height: 1.45;
 }
+main:not([class]) { background: var(--paper); }
 img, svg { display: block; }
 img { max-width: 100%; height: auto; }
 h1, h2, h3, p { margin: 0; }
