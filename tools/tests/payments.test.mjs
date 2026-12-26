@@ -577,13 +577,14 @@ test('correo de autorización: sale una vez, solo con cobros automáticos y con 
 
 test('correo: Resend, con clave que evita el duplicado y sin HTML ajeno', async () => {
   const calls = [];
-  const send = (res) => createMailer({ apiKey: 'k', from: 'A <a@b.co>', test: true, fetchImpl: async (url, init) => { calls.push({ url, headers: init.headers, body: JSON.parse(init.body) }); return res(); } });
+  const send = (res) => createMailer({ apiKey: 'k', from: 'A <a@b.co>', test: true, siteUrl: ORIGIN, fetchImpl: async (url, init) => { calls.push({ url, headers: init.headers, body: JSON.parse(init.body) }); return res(); } });
   const q = quote('month', 1, TODAY, { months: 2 });
   const reg = { id: 'r1', parent_first_name: '<b>Ana', parent_email: 'a@b.co', consent: { quote: q, payment: authorizationText(q) } };
   assert.equal(await send(() => Response.json({ id: 'm1' })).sendAuthorization(reg), 'm1');
   assert.equal(calls[0].headers['Idempotency-Key'], 'school-authorization/r1');
   assert.equal(calls[0].body.subject, '[TEST] Soccer School registration confirmed - 2 months');
-  assert.equal(calls[0].body.reply_to, 'youth@portstluciesc.com');
+  assert.equal(calls[0].body.reply_to, 'contact@portstluciesc.com');
+  assert.ok(calls[0].body.html.includes(`${ORIGIN}/assets/email-crest.png`) && calls[0].body.html.includes('Copy of the payment authorization'));
   assert.ok(calls[0].body.html.includes('&lt;b&gt;Ana') && !calls[0].body.html.includes('<b>Ana'));
   await assert.rejects(send(() => Response.json({ message: 'x' }, { status: 403 })).sendAuthorization(reg), /Resend 403/);
 });
