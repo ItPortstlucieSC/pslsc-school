@@ -4,9 +4,6 @@
  *
  * Montos en centavos y por chico. Las fechas son en hora de Florida.
  * Los precios también están escritos en las preguntas frecuentes de index.html: si cambian acá, cambiarlos ahí.
- *
- * Mientras `liveReady` sea false, el servidor no cobra con PayPal live. Pasarlo a true cuando estén aprobados los
- * precios. El deslinde del abogado está en waiver.js.
  */
 export const PROGRAM = Object.freeze({
   id: 'soccer-school-2027',
@@ -15,7 +12,6 @@ export const PROGRAM = Object.freeze({
   termStarts: Object.freeze(['2027-01-11', '2027-02-11', '2027-03-11', '2027-04-11', '2027-05-11']),   // comienzo de cada mes, y el día siguiente al final
   contactEmail: 'youth@portstluciesc.com',
   currency: 'USD',
-  liveReady: false,
   maxChildren: 5,
   minAge: 5,
   maxAge: 13,

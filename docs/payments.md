@@ -17,7 +17,7 @@ La inscripción se completa y se paga en `/register`. Hay dos opciones, por chic
 - Precios, fechas y cupo (`programSpots`) se cambian en `pricing.js`; los precios están además en las preguntas frecuentes de
   `index.html` y en `terms.js`.
 
-Mientras `liveReady` sea `false`, el servidor no cobra con PayPal live.
+Se cobra de verdad cuando `PAYPAL_ENV=live` en las variables de Production de Vercel.
 
 ## Cómo se sabe que el padre pagó
 
@@ -84,10 +84,21 @@ Son del abogado y van tal cual. Si manda otra versión: cambiar el texto y la ve
 El servidor no crea el pago si falta alguna. En `consent` quedan versión, fecha, IP y el texto de la autorización; el texto
 exacto de cada versión queda en `school_settings`. El aviso en mayúsculas del waiver no se puede achicar (Florida 744.301).
 
-**Correo de confirmación, con la copia de la autorización**: lo manda el servidor por Resend (`server/mailer.js`) a todo el que
-paga, una sola vez. Para 2, 3 o 4 meses es obligatorio (Regulación E). Si falla, lo reintenta el cron. No va por ActiveCampaign,
-que no le escribe a quien se dio de baja. Ver todas las variantes en un mail propio:
-`node --env-file=.env.local tools/email-samples.mjs mi@mail.com`
+## Correos a los padres
+Los manda el servidor por Resend. Textos y diseño en `server/emails.js`; cada uno sale una sola vez y, si falla, lo reintenta el
+cron. No van por ActiveCampaign, que no le escribe a quien se dio de baja.
+
+| Correo | Cuándo | Quién |
+|---|---|---|
+| Confirmación, con la copia de la autorización (Regulación E) | Al pagar | Todos |
+| Aviso de cobro | 14 días antes. Al que se anotó hace menos de 3 días, cuando los cumple | 2 a 4 meses |
+| Pago recibido | Después de cada cobro automático | 2 a 4 meses |
+| Pago no completado | Cuando PayPal no pudo cobrar un mes | 2 a 4 meses |
+| Fin de la inscripción | 5 días antes de que termine | Mensual |
+
+Ver todos en un mail propio: `node --env-file=.env.local tools/email-samples.mjs mi@mail.com`
+
+## Consultas de control
 ```sql
 -- Firmas del waiver
 select p->>'name' as participant, p->>'birthDate' as birth_date, w->'guardian'->>'name' as signed_by,
@@ -124,7 +135,7 @@ actualiza con cada cambio. Además queda una nota con el detalle. Hasta 5 chicos
 ## Archivos
 
 - `pricing.js` precios y fechas · `register.*` formulario y pago · `confirmation.*` estado · `checkout.js` botones de PayPal.
-- `api/` rutas · `server/handlers.js` la lógica · `server/paypal.js`, `server/activecampaign.js`, `server/db.js` clientes.
+- `api/` rutas · `server/handlers.js` la lógica · `server/paypal.js`, `server/activecampaign.js`, `server/db.js`, `server/mailer.js` clientes · `server/emails.js` correos.
 - `supabase/school-payments.sql` base (se puede correr más de una vez) · `tools/tests/` tests (`npm test`).
 
 ## Puesta en marcha
@@ -141,14 +152,14 @@ actualiza con cada cambio. Además queda una nota con el detalle. Hasta 5 chicos
    ```sql
    update public.school_registrations set program = 'soccer-school-2027-test' where program = 'soccer-school-2027';
    ```
-6. **Live:** app y webhook de la cuenta Business del club, `PAYPAL_ENV=live` en Production y `liveReady: true`.
+6. **Live:** app y webhook de la cuenta Business del club y `PAYPAL_ENV=live` en Production.
 
 El plan de cuotas de PayPal se crea solo la primera vez y su ID queda en `school_settings`.
 
 ## Pendientes
 
-- Del abogado: versión final de los términos e ingresos después de enero.
-- Del club: cantidad de cupos, link de WhatsApp (`WHATSAPP_URL` en Vercel).
+- Del abogado: ingresos después de enero.
+- Del club: cantidad de cupos y link de WhatsApp (`WHATSAPP_URL` en Vercel), opcionales; qué tiene que llevar cada chico.
 - En ActiveCampaign: pausar "Soccer School 2027 - Welcome" (la reemplaza el correo de confirmación) y dejar activa "- Payment issue".
 - Definir cuánto tiempo se guardan los formularios que nunca se pagaron (tienen datos de menores).
 - Ciclo abril a abril.

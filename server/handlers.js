@@ -22,11 +22,15 @@ import { PROGRAM, quote, isOpen, authorizationText, floridaDate, termCovered, lo
 import { valueToCents } from './money.js';
 import { PayPalError, extractCapture } from './paypal.js';
 import { log, errInfo, maskEmail } from './log.js';
+import { syncKey } from './db.js';
+import { dueEmails } from './emails.js';
 
 const MAX_BODY = 16 * 1024;
 const MAX_WEBHOOK_BODY = 256 * 1024;
 const HOUR = 3600_000;
-const RECONCILE_MS = 35_000;   // la función se corta a los 60 s (vercel.json)
+// La función se corta a los 60 s (vercel.json): los correos frenan a los 20 s, y la revisión contra PayPal a los 40.
+const EMAILS_MS = 20_000;
+const RECONCILE_MS = 40_000;
 
 // Límites por IP y por mail. Generosos para una familia real, cortos para un script.
 const LIMITS = {
@@ -99,43 +103,52 @@ async function ownsJersey(db, email, children) {
   return children.map((c) => owners.has(childKey(c)));
 }
 
-/** Avisa el estado actual: ActiveCampaign y, si ya pagó, el correo de confirmación. Nunca lanza: lo que falla lo reintenta el cron. */
+/** Pone al día a ActiveCampaign y manda los correos que falten. Nunca lanza: lo que falla lo reintenta el cron. */
 function notify(registrationId, deps) {
-  const run = Promise.all([deps.activeCampaign && runSync(registrationId, deps), deps.mailer && sendAuthorization(registrationId, deps)]);
+  const run = (async () => {
+    try {
+      const reg = await deps.db.getById(registrationId);
+      if (reg) await Promise.all([deps.activeCampaign && runSync(reg, deps), deps.mailer && sendEmails([reg], deps)]);
+    } catch (err) {
+      log.error('notify_failed', { registrationId, ...errInfo(err) });
+    }
+  })();
   // En Vercel sigue corriendo después de responder: el padre no espera.
   return deps.background ? deps.background(run) : run;
 }
 
 /** `retry` (cron): lo manda aunque otro lo haya reservado, porque ese se cortó en el medio. */
-async function runSync(registrationId, { db, activeCampaign }, { retry = false } = {}) {
+async function runSync(reg, { db, activeCampaign }, { retry = false } = {}) {
   try {
-    const reg = await db.getById(registrationId);
-    if (!reg || reg.ac_synced_status === reg.status || ['expired', 'failed'].includes(reg.status)) return;
+    if (reg.ac_synced_status === syncKey(reg) || ['expired', 'failed'].includes(reg.status)) return;
     const others = (await db.listEnrolled(reg.parent_email)).filter((r) => r.id !== reg.id);
     // Un formulario nuevo sin pagar no pisa en AC a un padre que ya tiene chicos inscriptos.
     if (reg.status === 'pending' && others.length) return;
-    if (!retry && !(await db.claimSync(reg.id, reg.status))) return;
+    if (!retry && !(await db.claimSync(reg.id, syncKey(reg)))) return;
     await activeCampaign.sync(reg, [...others.flatMap((r) => r.children), ...reg.children]);
-    await db.setSynced(reg.id, reg.status);
+    await db.setSynced(reg.id, syncKey(reg));
   } catch (err) {
-    log.error('ac_sync_failed', { registrationId, ...errInfo(err) });
+    log.error('ac_sync_failed', { registrationId: reg.id, ...errInfo(err) });
   }
 }
 
-const authorizationKey = (id) => `authorization_email:${id}`;
-
-/** Confirmación con la copia de la autorización de pago: una sola vez, cuando ya pagó. */
-async function sendAuthorization(registrationId, { db, mailer }) {
-  try {
-    const reg = await db.getById(registrationId);
-    if (!reg || !ENROLLED.includes(reg.status) || !reg.consent?.payment || !reg.consent.quote?.months) return false;
-    if (await db.getSetting(authorizationKey(reg.id))) return false;
-    await db.initSetting(authorizationKey(reg.id), await mailer.sendAuthorization(reg));
-    return true;
-  } catch (err) {
-    log.error('authorization_email_failed', { registrationId, ...errInfo(err) });
-    return false;
+/** Manda los correos que les falten a estas inscripciones (ver dueEmails). Devuelve cuántos salieron. */
+async function sendEmails(regs, { db, mailer, now }, deadline = Infinity) {
+  const due = regs.flatMap((reg) => dueEmails(reg, now()).map((mail) => ({ reg, mail })));
+  if (!due.length) return 0;
+  const done = await db.sentEmails(due.map(({ mail }) => mail.key));
+  let count = 0;
+  for (const { reg, mail } of due) {
+    if (done.has(mail.key)) continue;
+    if (now() > deadline) break;
+    try {
+      await db.initSetting(mail.key, await mailer.send(reg.parent_email, mail));
+      count += 1;
+    } catch (err) {
+      log.error('email_failed', { registrationId: reg.id, email: mail.key.split(':')[1], ...errInfo(err) });
+    }
   }
+  return count;
 }
 
 /* ------------------------------------------------------------------ 0. datos públicos para el SDK */
@@ -205,7 +218,6 @@ export function handleCreate(request, deps) {
     let reg = await db.getById(reference);
     if (!reg) throw new HttpError(404, 'NOT_FOUND', 'Please fill in the form again.');
     if (ENROLLED.includes(reg.status)) throw new HttpError(409, 'ALREADY_ENROLLED', 'This registration is already paid.');
-    if (config.paypal.env === 'live' && !PROGRAM.liveReady) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
 
     const today = floridaDate(deps.now());
     if (!reg.consent?.waiver) throw new HttpError(409, 'FORM_OUTDATED', 'Please reload the page and fill in the form again.');
@@ -331,7 +343,7 @@ async function settle(reg, source, deps) {
   if (!['pending', 'active', 'past_due', 'expired', 'cancelled'].includes(reg.status)) return reg.status;
   if (!reg.paypal_order_id && !reg.paypal_subscription_id) return reg.status;
   const status = await (reg.paypal_order_id ? settleOrder : settleSubscription)(reg, source, deps);
-  if (status !== reg.ac_synced_status) await notify(reg.id, deps);
+  if (status !== 'pending') await notify(reg.id, deps);
   return status;
 }
 
@@ -438,8 +450,8 @@ async function processWebhookEvent(event, deps) {
       const reg = await db.getBySubscriptionId(r.billing_agreement_id);
       if (!reg) { await settleFound(null); return; }
       // Se registra con el evento firmado: la lista de cobros de PayPal puede tardar en mostrarlo.
-      const status = await recordPayment(reg, { id: r.id, value: r.amount?.total, currency: r.amount?.currency }, 'webhook', deps);
-      if (status !== reg.ac_synced_status) await notify(reg.id, deps);
+      await recordPayment(reg, { id: r.id, value: r.amount?.total, currency: r.amount?.currency }, 'webhook', deps);
+      await notify(reg.id, deps);
       return;
     }
     case 'BILLING.SUBSCRIPTION.PAYMENT.FAILED': {
@@ -491,10 +503,8 @@ export async function handleReconcile(request, deps) {
       const out = await db.setStatus({ registrationId: reg.id, from: ['pending'], to: 'expired', source: 'reconcile', payload: { reason } });
       if (out?.result === 'updated') summary.expired += 1;
     };
-    // El correo de confirmación no puede faltar, así que va primero.
-    if (deps.mailer) {
-      for (const reg of await db.listUnconfirmed()) if (await sendAuthorization(reg.id, deps)) summary.emails += 1;
-    }
+    // Los correos van primero: la confirmación no puede faltar y los recordatorios tienen fecha.
+    if (deps.mailer) summary.emails = await sendEmails(await db.listPaid(), deps, nowMs + EMAILS_MS);
     for (const reg of await db.listUnsettled(new Date(nowMs - 15 * 60_000).toISOString())) {
       if (deps.now() - nowMs > RECONCILE_MS) break;   // deja tiempo para lo que sigue; mañana arranca por las que faltaron
       summary.checked += 1;
@@ -513,7 +523,7 @@ export async function handleReconcile(request, deps) {
     }
     for (const reg of await db.listAbandoned(new Date(nowMs - 48 * HOUR).toISOString())) await expire(reg, 'form_only');
     if (deps.activeCampaign) {
-      for (const reg of (await db.listUnsynced()).slice(0, 20)) { await runSync(reg.id, deps, { retry: true }); summary.synced += 1; }
+      for (const reg of (await db.listUnsynced()).slice(0, 20)) { await runSync(reg, deps, { retry: true }); summary.synced += 1; }
     }
     log.info('reconcile_done', summary);
     return json(200, { ok: true, ...summary });

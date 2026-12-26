@@ -26,6 +26,9 @@ const enc = encodeURIComponent;
 const TABLE = 'school_registrations';
 const HAS_SPOT = 'status=in.(active,paid,past_due)';
 
+/** Lo que ActiveCampaign tiene que mostrar: cambia con el estado y con cada cobro. */
+export const syncKey = (reg) => (reg.paid_cents ? `${reg.status}_${reg.paid_cents}` : reg.status);
+
 export function createDb({ url, serviceKey, program, fetchImpl = fetch }) {
   async function rest(method, path, { body, prefer } = {}) {
     const ctl = new AbortController();
@@ -93,14 +96,18 @@ export function createDb({ url, serviceKey, program, fetchImpl = fetch }) {
       return list(`parent_email=eq.${enc(email)}&${HAS_SPOT}&select=*&order=created_at.asc&limit=20`);
     },
 
-    /** Inscripciones pagas a las que todavía no les salió el correo de confirmación. */
-    async listUnconfirmed() {
-      const [paid, sent] = await Promise.all([
-        list(`${HAS_SPOT}&order=created_at.desc&limit=500&select=id`),
-        rest('GET', 'school_settings?key=like.authorization_email:*&select=key&limit=5000'),
-      ]);
-      const done = new Set(sent.map((s) => s.key));
-      return paid.filter((r) => !done.has(`authorization_email:${r.id}`));
+    /** Inscripciones con lugar, para mandar los correos que falten. */
+    listPaid() {
+      return list(`${HAS_SPOT}&order=created_at.asc&limit=1000&select=*`);
+    },
+    /** De estas claves de correo, las que ya salieron. */
+    async sentEmails(keys) {
+      const sent = new Set();
+      for (let i = 0; i < keys.length; i += 50) {
+        const rows = await rest('GET', `school_settings?key=in.(${keys.slice(i, i + 50).map((k) => enc(`"${k}"`)).join(',')})&select=key`);
+        rows.forEach((r) => sent.add(r.key));
+      }
+      return sent;
     },
 
     /** Chicos de un mail que ya recibieron la camiseta, aunque después hayan cancelado. */
@@ -126,18 +133,18 @@ export function createDb({ url, serviceKey, program, fetchImpl = fetch }) {
     /** Estados que no llegaron a ActiveCampaign (se cayó o tardó). */
     async listUnsynced(limit = 200) {
       const rows = await list(`status=not.in.(expired,failed)&order=updated_at.desc&limit=${limit}&select=*`);
-      return rows.filter((r) => r.ac_synced_status !== r.status);
+      return rows.filter((r) => r.ac_synced_status !== syncKey(r));
     },
     /** Reserva el aviso a ActiveCampaign: si la página y el webhook llegan juntos, lo manda uno solo. true = le toca a este. */
-    async claimSync(id, status) {
+    async claimSync(id, key) {
       if (!isUuid(id)) throw new DbError('ID inválido', 400);
-      const out = await rest('PATCH', `${TABLE}?id=eq.${id}&or=(ac_synced_status.is.null,and(ac_synced_status.neq.${status},ac_synced_status.neq.sending_${status}))&select=id`,
-        { body: { ac_synced_status: `sending_${status}` }, prefer: 'return=representation' });
+      const out = await rest('PATCH', `${TABLE}?id=eq.${id}&or=(ac_synced_status.is.null,and(ac_synced_status.neq.${key},ac_synced_status.neq.sending_${key}))&select=id`,
+        { body: { ac_synced_status: `sending_${key}` }, prefer: 'return=representation' });
       return out.length > 0;
     },
-    async setSynced(id, status) {
+    async setSynced(id, key) {
       if (!isUuid(id)) throw new DbError('ID inválido', 400);
-      await rest('PATCH', `${TABLE}?id=eq.${id}`, { body: { ac_synced_status: status } });
+      await rest('PATCH', `${TABLE}?id=eq.${id}`, { body: { ac_synced_status: key } });
     },
 
     async touch(id) {

@@ -9,9 +9,10 @@ import { quote, isOpen, authorizationText, termCovered, floridaDate, PROGRAM } f
 import { WAIVER_VERSION, WAIVER_NOTICE } from '../../waiver.js';
 import { TERMS_VERSION } from '../../terms.js';
 import { LEGAL } from '../../server/legal.js';
-import { authorizationEmail, createMailer } from '../../server/mailer.js';
+import { createMailer } from '../../server/mailer.js';
+import { dueEmails } from '../../server/emails.js';
 import { readUtms } from '../../analytics.js';
-import { createDb } from '../../server/db.js';
+import { createDb, syncKey } from '../../server/db.js';
 import { loadConfig, ConfigError } from '../../server/config.js';
 import { createPayPal, PayPalError, extractCapture } from '../../server/paypal.js';
 import { createActiveCampaign, contactFields, AC_FIELDS, AC_LIST } from '../../server/activecampaign.js';
@@ -51,9 +52,10 @@ function fakeDb(clock) {
     async listEnrolled(email) { return list((r) => r.parent_email === email && ['active', 'paid', 'past_due'].includes(r.status)); },
     async listUnsettled(iso) { return list((r) => ['pending', 'active', 'past_due'].includes(r.status) && (r.paypal_order_id || r.paypal_subscription_id) && r.updated_at < iso); },
     async listAbandoned(iso) { return list((r) => r.status === 'pending' && !r.paypal_order_id && !r.paypal_subscription_id && r.created_at < iso); },
-    async listUnsynced() { return list((r) => !['expired', 'failed'].includes(r.status) && r.ac_synced_status !== r.status); },
+    async listUnsynced() { return list((r) => !['expired', 'failed'].includes(r.status) && r.ac_synced_status !== syncKey(r)); },
     async listJerseyOwners(email) { return list((r) => r.parent_email === email && ['active', 'paid', 'past_due', 'cancelled'].includes(r.status)).flatMap((r) => r.children.filter((c) => c.jersey)); },
-    async listUnconfirmed() { return list((r) => ['active', 'paid', 'past_due'].includes(r.status)); },
+    async listPaid() { return list((r) => ['active', 'paid', 'past_due'].includes(r.status)); },
+    async sentEmails(keys) { return new Set(keys.filter((k) => settings.has(k))); },
     async countProgramChildren() { return list((r) => r.plan === 'full' && ['active', 'paid', 'past_due'].includes(r.status)).reduce((n, r) => n + r.children.length, 0); },
     async claimSync(id, s) { const r = regs.get(id); if ([s, `sending_${s}`].includes(r.ac_synced_status)) return false; r.ac_synced_status = `sending_${s}`; return true; },
     async setSynced(id, s) { patch(regs.get(id), { ac_synced_status: s }); },
@@ -283,13 +285,6 @@ test('crear pago: el monto sale del servidor; si la página mostraba otro, no co
   assert.match(d.db.regs.get(p.reference).consent.payment, /one-time payment/);
 });
 
-test('crear pago: live bloqueado hasta que el club confirme', async () => {
-  const d = setup();
-  d.config.paypal.env = 'live';
-  const f = await submit(d);
-  assert.equal((await pay(d, f.reference, 'full')).code, 'NOT_OPEN');
-});
-
 test('crear pago: si PayPal falla no queda nada a medio cobrar y se puede reintentar', async () => {
   const d = setup();
   const f = await submit(d);
@@ -422,7 +417,7 @@ test('mensual de 4: 130 + camiseta hoy, tres de 130 y termina', async () => {
   await hook(d, 'PAYMENT.SALE.COMPLETED', sale('SALE2'));
   await hook(d, 'PAYMENT.SALE.COMPLETED', sale('SALE3'));
   assert.deepEqual([reg.status, reg.paid_cents], ['paid', 56791]);
-  assert.deepEqual(d.synced.map((s) => s.status), ['pending', 'active', 'paid']);
+  assert.deepEqual(d.synced.map((s) => s.status), ['pending', 'active', 'active', 'active', 'paid']);
 });
 
 test('mensual: el plan de PayPal se crea una sola vez', async () => {
@@ -552,14 +547,14 @@ test('términos y autorización: son dos aceptaciones, y sin alguna no se paga',
 
 test('correo de confirmación: le llega una vez a todo el que paga, con el texto aceptado', async () => {
   const sent = [];
-  const mailer = { fail: false, async sendAuthorization(reg) { if (this.fail) throw new Error('caído'); sent.push(reg); return 'mail-1'; } };
+  const mailer = { fail: false, async send(to, mail) { if (this.fail) throw new Error('caído'); sent.push(mail.build(ORIGIN)); return 'mail-1'; } };
   const d = setup({ mailer });
   for (const plan of ['full', 1]) {
     const p = await start(d, plan, form({ parent: { ...form().parent, email: `x${plan}@example.com` } }));
     d.paypal.orders.get(p.paypalId).status = 'APPROVED';
     assert.equal((await confirm(d, p.reference)).state, 'enrolled');
   }
-  const [full, one] = sent.splice(0).map((r) => authorizationEmail(r));
+  const [full, one] = sent.splice(0);
   assert.equal(full.subject, 'Soccer School registration confirmed - Full season');
   assert.match(full.text, /January 11 through May 10, 2027[\s\S]*\$401.92 - \$399 for the full season, including one required training jersey, and \$2.92 in sales tax on the jersey\.[\s\S]*None\. This was a one-time payment\.[\s\S]*I authorize Ebenezer/);
   assert.equal(one.subject, 'Soccer School registration confirmed - 1 month');
@@ -573,12 +568,11 @@ test('correo de confirmación: le llega una vez a todo el que paga, con el texto
   mailer.fail = false;
   assert.equal((await cron(d)).emails, 1);                                  // y el cron lo manda
   assert.equal((await cron(d)).emails, 0);
-  await hook(d, 'PAYMENT.SALE.COMPLETED', { id: 'S1', billing_agreement_id: p.paypalId, amount: { total: '130.00', currency: 'USD' } });
-  assert.equal(sent.length, 1);
-
-  const { subject, text } = authorizationEmail(sent[0]);
+  const { subject, text, html } = sent[0];
+  const { consent } = d.db.regs.get(p.reference);
   assert.equal(subject, 'Soccer School registration confirmed - 3 months');
-  assert.ok(text.includes(sent[0].consent.payment));
+  assert.ok(text.includes(consent.payment));
+  assert.match(html, /Leo[^<]*<\/td><td[^>]*>Size /);
   assert.match(text, /January 11 through April 10, 2027[\s\S]*\$177.91 - \$130 for first-month tuition[\s\S]*February 11, 2027: \$130\n\nMarch 11, 2027: \$130\n\nNo further automatic tuition payments are scheduled after March 11\./);
 });
 
@@ -586,14 +580,15 @@ test('correo: Resend, con clave que evita el duplicado y sin HTML ajeno', async 
   const calls = [];
   const send = (res) => createMailer({ apiKey: 'k', from: 'A <a@b.co>', test: true, siteUrl: ORIGIN, fetchImpl: async (url, init) => { calls.push({ url, headers: init.headers, body: JSON.parse(init.body) }); return res(); } });
   const q = quote('month', 1, TODAY, { months: 2 });
-  const reg = { id: 'r1', parent_first_name: '<b>Ana', parent_email: 'a@b.co', consent: { quote: q, payment: authorizationText(q) } };
-  assert.equal(await send(() => Response.json({ id: 'm1' })).sendAuthorization(reg), 'm1');
-  assert.equal(calls[0].headers['Idempotency-Key'], 'school-authorization/r1');
+  const reg = { id: 'r1', status: 'active', parent_first_name: '<b>Ana', children: [{ firstName: 'Leo', lastName: 'P', size: 'Youth M', jersey: true }], consent: { quote: q, payment: authorizationText(q) } };
+  const [mail] = dueEmails(reg, Date.parse('2026-12-23T15:00:00Z'));
+  assert.equal(await send(() => Response.json({ id: 'm1' })).send('a@b.co', mail), 'm1');
+  assert.equal(calls[0].headers['Idempotency-Key'], 'authorization_email:r1');
   assert.equal(calls[0].body.subject, '[TEST] Soccer School registration confirmed - 2 months');
   assert.equal(calls[0].body.reply_to, 'youth@portstluciesc.com');
   assert.ok(calls[0].body.html.includes(`${ORIGIN}/assets/email-crest.png`) && calls[0].body.html.includes('Copy of the payment authorization'));
   assert.ok(calls[0].body.html.includes('&lt;b&gt;Ana') && !calls[0].body.html.includes('<b>Ana'));
-  await assert.rejects(send(() => Response.json({ message: 'x' }, { status: 403 })).sendAuthorization(reg), /Resend 403/);
+  await assert.rejects(send(() => Response.json({ message: 'x' }, { status: 403 })).send('a@b.co', mail), /Resend 403/);
 });
 
 /* ------------------------------------------------------------------ webhook y cron */
@@ -759,7 +754,7 @@ test('cron: una inscripción con error va al final de la cola y corta antes de q
   assert.equal((await cron(d)).errors, 1);
   assert.deepEqual(touched, [p.reference]);
   let t = d.now();
-  d.now = () => (t += 40_000);
+  d.now = () => (t += 41_000);
   assert.equal((await cron(d)).checked, 0);
 });
 
@@ -792,7 +787,7 @@ test('ActiveCampaign: la página y el webhook a la vez avisan una sola vez; si s
   fail = false;
   await cron(d);
   assert.equal(sent.length, 2);
-  assert.equal(d.db.regs.get(p.reference).ac_synced_status, 'paid');
+  assert.equal(d.db.regs.get(p.reference).ac_synced_status, 'paid_40192');
 });
 
 test('ActiveCampaign: el contacto lleva el plan con los meses y las constancias', async () => {
@@ -803,4 +798,46 @@ test('ActiveCampaign: el contacto lleva el plan con los meses y las constancias'
   assert.equal(out.SCHOOL_WAIVER, `12/23/2026, version ${WAIVER_VERSION}`);
   assert.equal(out.SCHOOL_TERMS, `12/23/2026, version ${TERMS_VERSION}`);
   assert.ok(!JSON.stringify(out).includes('medical'));
+});
+
+test('correos de los cobros mensuales: aviso antes, recibo después, cobro fallido y fin, una vez cada uno', async () => {
+  const sent = [];
+  const d = setup({ mailer: { async send(to, mail) { sent.push(mail.build(ORIGIN)); return 'm'; } } });
+  const p = await start(d, 3);
+  approveSub(d, p.paypalId);
+  await confirm(d, p.reference);
+  const at = (iso) => d.advance(Date.parse(`${iso}T15:00:00Z`) - d.now());
+  const sale = (id) => hook(d, 'PAYMENT.SALE.COMPLETED', { id, billing_agreement_id: p.paypalId, amount: { total: '130.00', currency: 'USD' } });
+  const run = async () => { sent.length = 0; await cron(d); await cron(d); return sent.map((m) => m.subject); };
+  sent.length = 0;
+
+  at('2027-01-27'); assert.deepEqual(await run(), []);
+  at('2027-01-28'); assert.deepEqual(await run(), ['Upcoming Soccer School payment - February 11, 2027']);
+  assert.match(sent[0].text, /February 11, 2027 \$130\n\nYour first payment of \$177\.91 also included the training jersey and its sales tax\. This one is for tuition only\./);
+  at('2027-02-11'); await sale('S1'); await sale('S1');
+  assert.deepEqual(sent.slice(1).map((m) => m.subject), ['Soccer School payment received - February 2027']);
+  assert.match(sent[1].text, /Payment 2 of 3 \$130\n\nNext automatic tuition payment: \$130 on March 11, 2027\./);
+  assert.equal(d.synced.at(-1).status, 'active');
+  assert.equal(d.synced.length, 3);                                         // formulario, primer pago y este
+
+  at('2027-03-11'); sent.length = 0;
+  await hook(d, 'BILLING.SUBSCRIPTION.PAYMENT.FAILED', { id: p.paypalId });
+  await hook(d, 'BILLING.SUBSCRIPTION.PAYMENT.FAILED', { id: p.paypalId });
+  assert.deepEqual(sent.map((m) => m.subject), ['Action needed: Soccer School payment not completed']);
+  assert.match(sent[0].text, /March 11, 2027 \$130/);
+  sent.length = 0; await sale('S2');
+  assert.match(sent[0].text, /Payment 3 of 3 \$130\n\nThis was your last payment\.[\s\S]*through April 10, 2027/);
+  at('2027-04-04'); assert.deepEqual(await run(), []);
+  at('2027-04-05'); assert.deepEqual(await run(), ['Your Soccer School enrollment ends on April 10, 2027']);
+  at('2027-04-12'); assert.deepEqual(await run(), []);
+});
+
+test('aviso de cobro: al que se acaba de anotar no se le repite, y la temporada completa no recibe avisos', () => {
+  const q = quote('month', 1, '2027-01-31', { months: 2 });
+  const reg = { id: 'r', status: 'active', plan: 'month', created_at: '2027-01-31T15:00:00Z', amount_cents: q.dueTodayCents, paid_cents: q.dueTodayCents, installment_cents: q.installmentCents, installment_count: 1, children: [], consent: { quote: q, payment: 'x' } };
+  const keys = (r, iso) => dueEmails(r, Date.parse(iso)).map((m) => m.key.split(':')[1]);
+  assert.deepEqual(keys(reg, '2027-02-01T15:00:00Z'), ['r']);
+  assert.deepEqual(keys(reg, '2027-02-04T15:00:00Z'), ['r', 'reminder-1']);
+  const f = quote('full', 1, TODAY);
+  assert.deepEqual(keys({ ...reg, status: 'paid', plan: 'full', installment_count: 0, consent: { quote: f, payment: 'x' } }, '2027-05-08T15:00:00Z'), ['r']);
 });
