@@ -77,7 +77,7 @@ export async function mountPayPal({ recurring, container, getCheckout, onStarted
   const buttons = paypal.Buttons({
     style: { layout: 'vertical', shape: 'pill', color: 'black', label: 'pay', height: 50 },
     onClick: (_data, actions) => {
-      if (!getCheckout()) { onMessage('Please accept the registration terms and the payment authorization above to continue.', 'err'); return actions.reject(); }
+      if (!getCheckout()) { onMessage('Please accept the payment authorization and the registration terms above to continue.', 'err'); return actions.reject(); }
       onMessage('');
       return actions.resolve();
     },

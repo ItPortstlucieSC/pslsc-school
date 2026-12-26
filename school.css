@@ -104,6 +104,8 @@ a { color: inherit; }
 .hero__grid { display: grid; gap: 22px; }
 .hero__intro { text-align: center; }
 .hero__logo { width: min(260px, 74%); margin: 16px auto 14px; }
+/* Quién opera la escuela: lo pidió el abogado, tiene que poder leerse */
+.hero__operator { margin: 0 0 18px; font-size: 15px; font-weight: 700; line-height: 1.35; }
 .hero__title { color: var(--aqua); font-size: clamp(40px, 11.5vw, 84px); }
 .hero__lpe { font-size: clamp(22px, 6.4vw, 34px); margin: 8px 0 12px; }
 /* Blanco sobre red marine da 3,9:1 → sobre rojo solo texto grande (≥ 19px bold o ≥ 24px regular) */
