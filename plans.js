@@ -10,7 +10,7 @@ export function planCopy(q) {
   }
   const max = maxMonths();
   const month = q.totalCents - q.jerseyCents - q.taxCents;   // la tarjeta muestra la cotización de un mes
-  const jersey = q.jerseys ? ` The required training jersey is paid separately with the first payment (${money(PROGRAM.jersey.cents)}${q.children > 1 ? ' each' : ''} + tax).` : '';
+  const jersey = q.jerseys ? ` Training jersey not included. It is mandatory and paid with the first month: ${money(PROGRAM.jersey.cents)}${q.children > 1 ? ' each' : ''} + tax.` : '';
   return { name: 'Monthly', price: `${money(month)} per month`, detail: `${max > 1 ? `Choose from 1 to ${max} months.` : 'One month.'}${jersey}${siblings}` };
 }
 
