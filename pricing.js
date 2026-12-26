@@ -13,7 +13,7 @@ export const PROGRAM = Object.freeze({
   label: 'PSLSC Soccer School',
   season: 'January 11–May 10, 2027',
   termStarts: Object.freeze(['2027-01-11', '2027-02-11', '2027-03-11', '2027-04-11', '2027-05-11']),   // comienzo de cada mes, y el día siguiente al final
-  contactEmail: 'contact@portstluciesc.com',
+  contactEmail: 'youth@portstluciesc.com',
   currency: 'USD',
   liveReady: false,
   maxChildren: 5,
