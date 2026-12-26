@@ -69,9 +69,9 @@ function design(c, siteUrl) {
   const charges = c.charges && `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;background:#ffffff;border-radius:8px;">${c.charges.map(([date, amount], i) => `<tr>${[[date, 'left'], [amount, 'right']].map(([text, align]) => `<td align="${align}" style="padding:13px 18px;${i ? 'border-top:1px solid #d9efeb;' : ''}${SANS}font-size:16px;font-weight:bold;color:${INK};">${escape(text)}</td>`).join('')}</tr>`).join('')}</table>`;
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(c.subject)}</title></head>
-<body style="margin:0;padding:0;background:#f4f4f4;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;"><tr><td align="center" style="padding:24px 0;">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="format-detection" content="telephone=no,date=no,address=no,email=no"><title>${escape(c.subject)}</title></head>
+<body style="margin:0;padding:0;background:#000000;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#000000;"><tr><td align="center" style="padding:0;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;">
 ${row('#000000', '30px 32px 22px', crest(110))}
 ${row('#000000', '0 32px 32px', `<p style="margin:0 0 8px;font-size:14px;font-weight:bold;color:${AQUA};">Soccer School</p><h1 style="margin:0;${SERIF}font-size:30px;line-height:1.2;color:#ffffff;">Your registration is confirmed.</h1>`)}
