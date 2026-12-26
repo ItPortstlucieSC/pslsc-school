@@ -2,15 +2,14 @@
 import { PROGRAM, MAX_MONTHS, money, quote } from './pricing.js';
 
 export function planCopy(q) {
-  const siblings = q.children > 1 ? ` ${PROGRAM.siblingDiscount * 100}% sibling discount applied.` : '';
   const each = q.children > 1 ? ' each' : '';
   if (q.plan === 'full') {
     const save = quote('month', q.children, undefined, { months: MAX_MONTHS }).totalCents - q.totalCents;
-    return { name: 'Full season', badge: 'Limited spots', price: `${money(q.totalCents - q.taxCents)} + tax`, detail: `One payment. Required training jersey included. Sales tax applies only to the jersey (${money(q.taxCents)}). Save ${money(save)} compared to paying for 4 months.${siblings}` };
+    return { name: 'Full season', badge: 'Limited spots', price: `${money(q.totalCents - q.taxCents)} + tax`, detail: `One payment. Required training jersey included. Sales tax applies only to the jersey (${money(q.taxCents)}). Save ${money(save)} compared to paying for 4 months.` };
   }
   const month = q.totalCents - q.jerseyCents - q.taxCents;   // la tarjeta muestra la cotización de un mes
   const jersey = q.jerseys ? ` Training jersey not included. It is mandatory and paid with the first month: ${money(PROGRAM.jersey.cents)}${each} + tax.` : '';
-  return { name: 'Monthly', price: `${money(month)} per month`, detail: `Choose from 1 to ${MAX_MONTHS} months.${jersey}${siblings}` };
+  return { name: 'Monthly', price: `${money(month)} per month`, detail: `Choose from 1 to ${MAX_MONTHS} months.${jersey}` };
 }
 
 export function planCard(q, { checked = false } = {}) {

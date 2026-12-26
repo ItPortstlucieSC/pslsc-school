@@ -13,7 +13,7 @@ La inscripción se completa y se paga en `/register`. Hay dos opciones, por chic
 - Todos los plazos empiezan el 11/1 (términos, sección 2). Se vende hasta el 31/1 (`closesOn`): para ingresos en febrero o
   marzo el abogado tiene que definir fechas y precios.
 - Sales tax: solo sobre la camiseta, 6,5% (`salesTax`; Florida 6% + Martin County 0,5%, donde se entrega).
-- Hermanos en la misma inscripción: 20% desde el segundo chico, sin tocar la camiseta. **No figura en los términos: falta que el abogado lo sume.**
+- Cada chico paga el precio completo: no hay descuento por hermanos.
 - Precios, fechas y cupo (`programSpots`) se cambian en `pricing.js`; los precios están además en las preguntas frecuentes de
   `index.html` y en `terms.js`.
 
@@ -138,7 +138,7 @@ El plan de cuotas de PayPal se crea solo la primera vez y su ID queda en `school
 
 ## Pendientes
 
-- Del abogado: versión final de los términos, descuento por hermanos e ingresos después de enero.
+- Del abogado: versión final de los términos e ingresos después de enero.
 - Del club: cantidad de cupos, link de WhatsApp (`WHATSAPP_URL` en Vercel), dirección de The Farm.
 - Automatizaciones en ActiveCampaign (bienvenida y cuota rechazada).
 - Ciclo abril a abril.

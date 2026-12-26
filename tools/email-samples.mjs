@@ -15,7 +15,7 @@ const mailer = createMailer({
 });
 const VARIANTS = [
   ['Temporada completa', 'full', 1, 1], ['1 mes', 'month', 1, 1], ['2 meses', 'month', 2, 1], ['3 meses', 'month', 3, 1],
-  ['4 meses', 'month', 4, 1], ['Temporada completa, dos chicos', 'full', 1, 2], ['3 meses, dos chicos', 'month', 3, 2],
+  ['4 meses', 'month', 4, 1],
 ];
 for (const [name, plan, months, children] of VARIANTS) {
   const q = quote(plan, children, PROGRAM.opensOn, { months });

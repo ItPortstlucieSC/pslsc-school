@@ -151,11 +151,11 @@ test('precios: temporada 399 + tax de la camiseta; mensual 130 y la camiseta en 
   for (const months of [0, 5, 1.5, '2', -1]) assert.equal(quote('month', 1, TODAY, { months }), null);
 });
 
-test('precios: 20% por hermano desde el segundo, sin tocar la camiseta', () => {
-  assert.equal(quote('full', 2, TODAY).totalCents, 39900 + 31920 + 585);
+test('precios: cada chico paga el precio completo', () => {
+  assert.equal(quote('full', 2, TODAY).totalCents, 2 * 39900 + 585);
   const q = quote('month', 3, TODAY, { months: 2 });
-  assert.equal(q.installmentCents, 13000 + 2 * 10400);
-  assert.equal(q.totalCents, 2 * 33800 + 3 * 4499 + 877);
+  assert.equal(q.installmentCents, 3 * 13000);
+  assert.equal(q.totalCents, 2 * 39000 + 3 * 4499 + 877);
 });
 
 test('fechas: todos los plazos empiezan el 11/1 y se vende hasta el 31/1', () => {
@@ -176,7 +176,7 @@ test('autorización: texto del abogado, con montos y fechas de lo elegido', () =
   assert.equal(authorizationText(quote('month', 1, TODAY, { months: 3 })), 'I agree to pay $177.91 today, which includes $130 for my first month’s tuition, $44.99 for one required training jersey, and $2.92 in sales tax on the jersey. I authorize Ebenezer Partnership LLC, solely as collection agent for Ebenezer Sports Academy LLC, to charge my selected payment method $130 on February 11, 2027, and $130 on March 11, 2027, for the remaining tuition for the 3 months I selected (January 11, 2027 through April 10, 2027). I understand that if I voluntarily withdraw, the remaining tuition for those months is still due, except as required by law. Automatic tuition payments end after the last listed charge. Enrollment does not renew automatically. This authorization does not cover the separate game jersey purchase.');
   assert.match(authorizationText(quote('month', 1, TODAY, { months: 2 })), /charge my selected payment method \$130 on February 11, 2027, for the remaining/);
   assert.match(authorizationText(quote('month', 1, TODAY, { months: 4 })), /\$130 on February 11, 2027, \$130 on March 11, 2027, and \$130 on April 11, 2027, for/);
-  assert.match(authorizationText(quote('month', 2, TODAY, { months: 2 })), /\$329.83 today, which includes \$234 .* 2 required training jerseys, and \$5.85/);
+  assert.match(authorizationText(quote('month', 2, TODAY, { months: 2 })), /\$355.83 today, which includes \$260 .* 2 required training jerseys, and \$5.85/);
 });
 
 test('montos en centavos', () => {
@@ -478,7 +478,7 @@ test('camiseta: siempre se cobra la primera vez, y al que ya la tiene no se le c
   assert.equal((await pay(d, f.reference, 1, 2)).code, 'PRICE_CHANGED');      // la página no puede mostrar dos camisetas
   const q = quote('month', 2, TODAY, { jerseys: 1 });
   const r = await pay(d, f.reference, 1, 2, { quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } });
-  assert.equal(d.paypal.orders.get(r.paypalId).value, '281.91');
+  assert.equal(d.paypal.orders.get(r.paypalId).value, '307.91');
   assert.deepEqual(d.db.regs.get(r.reference).children.map((c) => c.jersey), [false, true]);
 });
 

@@ -24,7 +24,6 @@ export const PROGRAM = Object.freeze({
   jersey: Object.freeze({ name: 'training jersey', cents: 4499 }),   // obligatoria: incluida en el programa, aparte en el mensual
   // Sales tax de la camiseta, en las dos opciones: 6% Florida + 0,5% Martin County, donde se entrega (The Farm, Palm City). DR-15DSS 2027.
   salesTax: 0.065,
-  siblingDiscount: 0.2,     // desde el segundo chico de la misma inscripción; no se aplica a la camiseta aparte
   programSpots: null,       // cupo del programa de 4 meses (cantidad de chicos). null = el servidor no lo corta
   program: Object.freeze({ cents: 39900 }),   // temporada completa, en UN pago
   month: Object.freeze({ cents: 13000 }),
@@ -52,11 +51,6 @@ export function termCovered(months) {
   return { from: PROGRAM.termStarts[0], to: new Date(Date.parse(PROGRAM.termStarts[months]) - 86_400_000).toISOString().slice(0, 10) };
 }
 
-/** Precio de `n` chicos con el descuento por hermano desde el segundo. */
-function withSiblings(cents, n) {
-  return cents + Math.round(cents * (1 - PROGRAM.siblingDiscount)) * (n - 1);
-}
-
 /** Sales tax de `n` camisetas. Se cobra en las dos opciones. */
 const jerseyTax = (n) => Math.round(n * PROGRAM.jersey.cents * PROGRAM.salesTax);
 
@@ -75,12 +69,12 @@ export function quote(plan, children, date = floridaDate(), { months = 1, jersey
   const { currency } = PROGRAM;
   if (plan === 'full') {
     const taxCents = jerseyTax(children);
-    const total = withSiblings(PROGRAM.program.cents, children) + taxCents;
+    const total = PROGRAM.program.cents * children + taxCents;
     return { plan, children, months: MAX_MONTHS, jerseys: children, jerseyCents: 0, taxCents, currency, dueTodayCents: total, totalCents: total, installmentCents: 0, installmentCount: 0, installmentDates: [] };
   }
   if (!Number.isInteger(months) || months < 1 || months > MAX_MONTHS) return null;
   if (!Number.isInteger(jerseys) || jerseys < 0 || jerseys > children) return null;
-  const month = withSiblings(PROGRAM.month.cents, children);
+  const month = PROGRAM.month.cents * children;
   const jerseyCents = jerseys * PROGRAM.jersey.cents;
   const taxCents = jerseyTax(jerseys);
   return {
