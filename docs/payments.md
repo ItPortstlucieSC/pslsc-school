@@ -5,12 +5,13 @@ La inscripción se completa y se paga en `/register`. Hay dos opciones, por chic
 | Opción | Hoy | Después | Camiseta amarilla |
 |---|---|---|---|
 | Programa de 4 meses | $399, en un solo pago | nada | incluida |
-| Mensual, de 1 a 4 meses | $130 + $44.99 | $130 cada mes elegido; termina solo | obligatoria, en el primer pago |
+| Mensual, de 1 a 4 meses | $130 + $44.99 + $2.92 de tax = $177.91 | $130 cada mes elegido; termina solo | obligatoria, en el primer pago |
 
 - El programa no se vende en cuotas: la camiseta va incluida y podrían cortar los pagos después de recibirla.
 - Mensual: un mes es un pago único; dos o más, una suscripción de PayPal con cantidad fija de cobros. Corre desde el día de la
   inscripción (o desde el 11/1) y no puede pasar de `endsOn` (15/5). Al terminar, el chico puede volver a inscribirse, y si ya
   tiene la camiseta no se le cobra de nuevo.
+- Sales tax: solo sobre la camiseta del mensual, 6,5% (`salesTax`; Florida 6% + Martin County 0,5%, donde se entrega).
 - Hermanos en la misma inscripción: 20% desde el segundo chico, sin tocar la camiseta aparte.
 - El programa se vende hasta el 31/1. Precios, fechas, cupo (`programSpots`) y deslinde (`RELEASE`) se cambian en `pricing.js`;
   los precios están además en las preguntas frecuentes de `index.html`.
@@ -53,6 +54,17 @@ select c->>'gender' as gender, c->>'size' as size, count(*) as children,
 from public.school_registrations, jsonb_array_elements(children) as c
 where status in ('active', 'paid', 'past_due')
 group by 1, 2 order by 1, 2;
+```
+
+## Sales tax cobrado (para declarar)
+Camisetas del plan mensual cobradas, por mes. Revisar aparte los reembolsos.
+```sql
+select date_trunc('month', p.created_at) as month, count(*) as jerseys,
+       count(*) * 44.99 as jersey_sales, round(count(*) * 44.99 * 0.065, 2) as sales_tax
+from public.school_registrations r, jsonb_array_elements(r.children) as c,
+     lateral (select min(created_at) as created_at from public.school_payments where registration_id = r.id and status = 'completed') p
+where r.plan = 'month' and (c->>'jersey')::boolean and p.created_at is not null
+group by 1 order by 1;
 ```
 
 ## Datos médicos

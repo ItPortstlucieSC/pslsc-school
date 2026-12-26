@@ -22,6 +22,8 @@ export const PROGRAM = Object.freeze({
   genders: Object.freeze(['Boy', 'Girl']),
   sizes: Object.freeze(['Youth XS', 'Youth S', 'Youth M', 'Youth L', 'Youth XL', 'Adult S']),
   jersey: Object.freeze({ name: 'yellow training jersey', cents: 4499 }),   // obligatoria: incluida en el programa, aparte en el mensual
+  // Sales tax de la camiseta aparte: 6% Florida + 0,5% Martin County, donde se entrega (The Farm, Palm City). DR-15DSS 2027.
+  salesTax: 0.065,
   siblingDiscount: 0.2,     // desde el segundo chico de la misma inscripción; no se aplica a la camiseta aparte
   programSpots: null,       // cupo del programa de 4 meses (cantidad de chicos). null = el servidor no lo corta
   program: Object.freeze({ cents: 39900, until: '2027-02-01' }),   // 4 meses en UN pago; se vende hasta el día antes de `until`
@@ -95,9 +97,11 @@ export function quote(plan, children, date = floridaDate(), { months = 1, jersey
   if (!Number.isInteger(months) || months < 1 || months > maxMonths(date)) return null;
   if (!Number.isInteger(jerseys) || jerseys < 0 || jerseys > children) return null;
   const month = withSiblings(PROGRAM.month.cents, children);
-  const extras = jerseys * PROGRAM.jersey.cents;
+  const jerseyCents = jerseys * PROGRAM.jersey.cents;
+  const taxCents = Math.round(jerseyCents * PROGRAM.salesTax);
+  const extras = jerseyCents + taxCents;
   return {
-    plan, children, months, jerseys, currency,
+    plan, children, months, jerseys, jerseyCents, taxCents, currency,
     dueTodayCents: month + extras,
     totalCents: month * months + extras,
     installmentCents: months > 1 ? month : 0,
@@ -120,7 +124,8 @@ export const listText = (items) => new Intl.ListFormat('en-US').format(items);
 
 /** Texto que el padre acepta antes de pagar. El servidor guarda este mismo texto como constancia. */
 export function acceptanceText(q) {
-  const jerseys = q.jerseys ? `, including ${q.jerseys} ${PROGRAM.jersey.name}${q.jerseys > 1 ? 's' : ''}` : '';
+  const price = q.plan === 'month' ? ` (${money(q.jerseyCents)} plus ${money(q.taxCents)} sales tax)` : '';
+  const jerseys = q.jerseys ? `, including ${q.jerseys} ${PROGRAM.jersey.name}${q.jerseys > 1 ? 's' : ''}${price}` : '';
   if (q.plan === 'full') return `I agree to pay ${money(q.totalCents)} today for the full four-month program${jerseys}. This is a one-time payment and it does not renew.`;
   const period = `${q.months === 1 ? 'one month' : `${q.months} months`}, from ${longDate(q.covers.from)} to ${longDate(q.covers.to)}`;
   if (q.months === 1) return `I agree to pay ${money(q.totalCents)} today for ${period}${jerseys}. This is a one-time payment and it does not renew.`;

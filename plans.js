@@ -9,8 +9,8 @@ export function planCopy(q) {
     return { name: 'Four-month program', badge: 'Limited spots', price: money(q.totalCents), detail: `One payment. Yellow training jersey${q.children > 1 ? 's' : ''} included.${save}${siblings}` };
   }
   const max = maxMonths();
-  const month = q.totalCents - q.jerseys * PROGRAM.jersey.cents;   // la tarjeta muestra la cotización de un mes
-  const jersey = q.jerseys ? ` The first payment also includes the required training jersey (${money(PROGRAM.jersey.cents)}${q.children > 1 ? ' each' : ''}).` : '';
+  const month = q.totalCents - q.jerseyCents - q.taxCents;   // la tarjeta muestra la cotización de un mes
+  const jersey = q.jerseys ? ` The required training jersey is paid separately with the first payment (${money(PROGRAM.jersey.cents)}${q.children > 1 ? ' each' : ''} + tax).` : '';
   return { name: 'Monthly', price: `${money(month)} per month`, detail: `${max > 1 ? `Choose from 1 to ${max} months.` : 'One month.'}${jersey}${siblings}` };
 }
 
