@@ -16,8 +16,9 @@
  */
 
 import { HttpError, json, errorResponse, corsHeaders, readJsonObject, readText, requireMethod, clientIp, safeEqual } from './http.js';
-import { validateRegistration, validateCheckout, ValidationError, childKey, isUuid, isPayPalId, isSubscriptionId } from './validate.js';
-import { PROGRAM, RELEASE, quote, isOpen, acceptanceText, floridaDate, monthsCovered, longDate } from '../pricing.js';
+import { validateRegistration, validateCheckout, ValidationError, childKey, ageOn, isUuid, isPayPalId, isSubscriptionId } from './validate.js';
+import { legalRecord } from './legal.js';
+import { PROGRAM, quote, isOpen, authorizationText, floridaDate, termCovered, longDate } from '../pricing.js';
 import { valueToCents } from './money.js';
 import { PayPalError, extractCapture } from './paypal.js';
 import { log, errInfo, maskEmail } from './log.js';
@@ -79,7 +80,7 @@ async function publicPost(request, deps, name, limit, fn) {
 }
 
 /** Hasta qué día tiene lugar una inscripción mensual. */
-const monthEnds = (reg) => monthsCovered(floridaDate(Date.parse(reg.created_at)), reg.installment_count + 1).to;
+const monthEnds = (reg) => termCovered(reg.installment_count + 1).to;
 
 /** Un chico que ya tiene lugar no se vuelve a inscribir ni a cobrar. Cuando se le terminan los meses, sí puede volver a inscribirse. */
 async function rejectIfEnrolled(db, email, children, today) {
@@ -100,11 +101,10 @@ async function ownsJersey(db, email, children) {
   return children.map((c) => owners.has(childKey(c)));
 }
 
-/** Manda el estado actual a ActiveCampaign. Nunca lanza: si falla, lo reintenta el cron. */
-function syncToActiveCampaign(registrationId, deps) {
-  if (!deps.activeCampaign) return undefined;
-  const run = runSync(registrationId, deps);
-  // En Vercel sigue corriendo después de responder: el padre no espera a ActiveCampaign.
+/** Avisa el estado actual: ActiveCampaign y, si hay cobros automáticos, el correo con la autorización. Nunca lanza: lo que falla lo reintenta el cron. */
+function notify(registrationId, deps) {
+  const run = Promise.all([deps.activeCampaign && runSync(registrationId, deps), deps.mailer && sendAuthorization(registrationId, deps)]);
+  // En Vercel sigue corriendo después de responder: el padre no espera.
   return deps.background ? deps.background(run) : run;
 }
 
@@ -119,6 +119,22 @@ async function runSync(registrationId, { db, activeCampaign }) {
     await db.setSynced(reg.id, reg.status);
   } catch (err) {
     log.error('ac_sync_failed', { registrationId, ...errInfo(err) });
+  }
+}
+
+const authorizationKey = (id) => `authorization_email:${id}`;
+
+/** Copia de la autorización de cobros (obligatoria): una sola vez, cuando ya pagó el primer mes. */
+async function sendAuthorization(registrationId, { db, mailer }) {
+  try {
+    const reg = await db.getById(registrationId);
+    if (!reg || !ENROLLED.includes(reg.status) || !(reg.installment_count > 0) || !reg.consent?.quote) return false;
+    if (await db.getSetting(authorizationKey(reg.id))) return false;
+    await db.initSetting(authorizationKey(reg.id), await mailer.sendAuthorization(reg));
+    return true;
+  } catch (err) {
+    log.error('authorization_email_failed', { registrationId, ...errInfo(err) });
+    return false;
   }
 }
 
@@ -142,6 +158,7 @@ export function handleRegistration(request, deps) {
     if (!isOpen(today)) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
     await rejectIfEnrolled(db, form.parent.email, form.children, today);
 
+    const at = new Date(deps.now()).toISOString();
     const reg = await db.insertRegistration({
       program: PROGRAM.id,
       parent_first_name: form.parent.firstName,
@@ -150,13 +167,21 @@ export function handleRegistration(request, deps) {
       parent_phone: form.parent.phone,
       zip: form.zip,
       children: form.children,
-      consent: { ...form.consent, releaseText: RELEASE, at: new Date(deps.now()).toISOString(), ip },
+      consent: {
+        ...form.consent, at, ip,
+        // Una firma electrónica por chico: la casilla firma el deslinde para cada uno de los que figuran acá.
+        waiver: {
+          ...await legalRecord(db, 'waiver'), signedAt: at, ip, method: 'checkbox', session: `${PROGRAM.label}, ${PROGRAM.season}`,
+          guardian: { name: `${form.parent.firstName} ${form.parent.lastName}`, email: form.parent.email, phone: form.parent.phone, zip: form.zip },
+          participants: form.children.map((c) => ({ name: `${c.firstName} ${c.lastName}`, birthDate: c.birthDate, age: ageOn(c.birthDate, today) })),
+        },
+      },
       utm: form.utm,
       client_ip: ip,
       user_agent: (request.headers.get('user-agent') || '').slice(0, 300),
     });
     log.info('form_submitted', { registrationId: reg.id, children: form.children.length, email: maskEmail(form.parent.email) });
-    await syncToActiveCampaign(reg.id, deps);
+    await notify(reg.id, deps);
     const owns = await ownsJersey(db, form.parent.email, form.children);
     return [200, { reference: reg.id, jerseysOwned: owns.filter(Boolean).length }];
   });
@@ -178,13 +203,14 @@ async function installmentPlanId(deps, price) {
 export function handleCreate(request, deps) {
   const { config, db, paypal } = deps;
   return publicPost(request, deps, 'create', LIMITS.createPerIp, async (ip) => {
-    const { reference, plan, months, quoted } = validateCheckout(await readJsonObject(request, 1024));
+    const { reference, plan, months, quoted } = validateCheckout(await readJsonObject(request, 4096));
     let reg = await db.getById(reference);
     if (!reg) throw new HttpError(404, 'NOT_FOUND', 'Please fill in the form again.');
     if (ENROLLED.includes(reg.status)) throw new HttpError(409, 'ALREADY_ENROLLED', 'This registration is already paid.');
     if (config.paypal.env === 'live' && !PROGRAM.liveReady) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
 
     const today = floridaDate(deps.now());
+    if (!reg.consent?.waiver) throw new HttpError(409, 'FORM_OUTDATED', 'Please reload the page and fill in the form again.');
     const owns = await ownsJersey(db, reg.parent_email, reg.children);
     const price = quote(plan, reg.children.length, today, { months, jerseys: owns.filter((o) => !o).length });
     if (!price) throw new HttpError(400, 'PLAN_UNAVAILABLE', 'This payment option is not available right now. Please choose another one.');
@@ -201,11 +227,15 @@ export function handleCreate(request, deps) {
       const { program, parent_first_name, parent_last_name, parent_email, parent_phone, zip, children, consent, utm, client_ip, user_agent } = reg;
       reg = await db.insertRegistration({ program, parent_first_name, parent_last_name, parent_email, parent_phone, zip, children, consent, utm, client_ip, user_agent, ac_synced_status: reg.ac_synced_status === 'pending' ? 'pending' : null });
     }
+    const at = new Date(deps.now()).toISOString();
     reg = await db.setPlan(reg.id, {
       plan, currency: price.currency, amount_cents: price.dueTodayCents, total_cents: price.totalCents,
       children: reg.children.map((c, i) => ({ ...c, jersey: plan === 'full' || !owns[i] })),   // para el preencargo
       installment_cents: price.installmentCents, installment_count: price.installmentCount,
-      consent: { ...reg.consent, payment: acceptanceText(price), paymentAt: new Date(deps.now()).toISOString(), paymentIp: ip },
+      consent: {
+        ...reg.consent, terms: { ...await legalRecord(db, 'terms'), acceptedAt: at, ip },
+        payment: authorizationText(price), paymentAt: at, paymentIp: ip, quote: price,   // de acá sale el correo con la copia
+      },
     });
     if (!reg) throw new HttpError(409, 'CONFLICT', PAYPAL_DOWN);
 
@@ -299,7 +329,7 @@ export async function settle(reg, source, deps) {
   if (!['pending', 'active', 'past_due', 'expired', 'cancelled'].includes(reg.status)) return reg.status;
   if (!reg.paypal_order_id && !reg.paypal_subscription_id) return reg.status;
   const status = await (reg.paypal_order_id ? settleOrder : settleSubscription)(reg, source, deps);
-  if (status !== reg.ac_synced_status) await syncToActiveCampaign(reg.id, deps);
+  if (status !== reg.ac_synced_status) await notify(reg.id, deps);
   return status;
 }
 
@@ -407,14 +437,14 @@ async function processWebhookEvent(event, deps) {
       if (!reg) { await settleFound(null); return; }
       // Se registra con el evento firmado: la lista de cobros de PayPal puede tardar en mostrarlo.
       const status = await recordPayment(reg, { id: r.id, value: r.amount?.total, currency: r.amount?.currency }, 'webhook', deps);
-      if (status !== reg.ac_synced_status) await syncToActiveCampaign(reg.id, deps);
+      if (status !== reg.ac_synced_status) await notify(reg.id, deps);
       return;
     }
     case 'BILLING.SUBSCRIPTION.PAYMENT.FAILED': {
       const reg = isSubscriptionId(r.id) ? await db.getBySubscriptionId(r.id) : null;
       if (!reg) return;
       await db.setStatus({ registrationId: reg.id, from: ['active'], to: 'past_due', source: 'webhook', payload: { eventId: event.id } });
-      await syncToActiveCampaign(reg.id, deps);
+      await notify(reg.id, deps);
       return;
     }
     case 'BILLING.SUBSCRIPTION.ACTIVATED':
@@ -436,7 +466,7 @@ async function processWebhookEvent(event, deps) {
         amountCents: reversed ? null : valueToCents(String(r.amount?.value ?? r.amount?.total ?? '').replace('-', '')),
       });
       log.warn('payment_reversed', { paypalId, ...out });
-      if (out.registration_id) await syncToActiveCampaign(out.registration_id, deps);
+      if (out.registration_id) await notify(out.registration_id, deps);
       return;
     }
     default:
@@ -454,7 +484,7 @@ export async function handleReconcile(request, deps) {
     if (!safeEqual(auth, `Bearer ${config.cronSecret}`)) throw new HttpError(401, 'UNAUTHORIZED', 'Unauthorized.');
 
     const nowMs = deps.now();
-    const summary = { checked: 0, updated: 0, expired: 0, synced: 0, errors: 0 };
+    const summary = { checked: 0, updated: 0, expired: 0, synced: 0, emails: 0, errors: 0 };
     const expire = async (reg, reason) => {
       const out = await db.setStatus({ registrationId: reg.id, from: ['pending'], to: 'expired', source: 'reconcile', payload: { reason } });
       if (out?.result === 'updated') summary.expired += 1;
@@ -473,9 +503,13 @@ export async function handleReconcile(request, deps) {
         log.error('reconcile_item_failed', { registrationId: reg.id, ...errInfo(err) });
       }
     }
+    // El correo con la autorización no puede faltar: se revisan todas las inscripciones con cobros automáticos.
+    if (deps.mailer) {
+      for (const reg of await db.listAutopay()) if (await sendAuthorization(reg.id, deps)) summary.emails += 1;
+    }
     for (const reg of await db.listAbandoned(new Date(nowMs - 48 * HOUR).toISOString())) await expire(reg, 'form_only');
     if (deps.activeCampaign) {
-      for (const reg of (await db.listUnsynced()).slice(0, 20)) { await syncToActiveCampaign(reg.id, deps); summary.synced += 1; }
+      for (const reg of (await db.listUnsynced()).slice(0, 20)) { await notify(reg.id, deps); summary.synced += 1; }
     }
     log.info('reconcile_done', summary);
     return json(200, { ok: true, ...summary });

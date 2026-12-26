@@ -7,6 +7,7 @@ import { loadConfig, ConfigError } from './config.js';
 import { createPayPal } from './paypal.js';
 import { createDb } from './db.js';
 import { createActiveCampaign } from './activecampaign.js';
+import { createMailer } from './mailer.js';
 import { json, preflight } from './http.js';
 import { log } from './log.js';
 
@@ -30,6 +31,7 @@ export function getDeps() {
     activeCampaign: config.activeCampaign && createActiveCampaign({
       ...config.activeCampaign, onMissing: (fields) => log.warn('ac_fields_missing', { fields }),
     }),
+    mailer: config.mailer && createMailer(config.mailer),
     now: () => Date.now(),
     background,
   };

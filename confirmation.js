@@ -36,8 +36,8 @@ function showEnrolled(out) {
     document.querySelector('[data-whatsapp]').href = out.whatsappUrl;
     document.querySelector('[data-whatsapp-row]').hidden = false;
   }
-  fill('[data-terms]', out.plan === 'month' ? out.terms || '' : '');
-  fill('[data-start]', longDate(PROGRAM.startsOn));
+  fill('[data-terms]', out.terms || '');
+  fill('[data-start]', longDate(PROGRAM.termStarts[0]));
   show('enrolled');
   document.querySelector('[data-state="enrolled"] h1').focus();
   trackOnce(out);

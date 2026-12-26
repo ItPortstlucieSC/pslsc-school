@@ -221,7 +221,7 @@ export function createPayPal({ baseUrl, clientId, clientSecret, webhookId, fetch
 
 function installmentPreferences(enrollmentCents, currency) {
   return {
-    auto_bill_outstanding: true,
+    auto_bill_outstanding: false,   // si falla un mes, PayPal no lo suma al siguiente: cada débito es siempre del mismo importe
     setup_fee: { currency_code: currency, value: centsToValue(enrollmentCents) },
     setup_fee_failure_action: 'CANCEL',   // sin matrícula cobrada no hay inscripción
     payment_failure_threshold: 3,

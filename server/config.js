@@ -64,7 +64,13 @@ export function loadConfig(env = process.env) {
   const whatsappUrl = (env.WHATSAPP_URL || '').trim() || null;
   if (whatsappUrl && !/^https:\/\/(chat\.whatsapp\.com|wa\.me)\/[\w?=&%.+-]+$/.test(whatsappUrl)) throw new ConfigError('WHATSAPP_URL tiene que ser un link de chat.whatsapp.com o wa.me');
 
+  // Correo con la copia de la autorización de cobros. Es obligatorio por ley, así que en live no se arranca sin él.
+  const resendKey = (env.RESEND_API_KEY || '').trim();
+  if (!resendKey && paypalEnv === 'live') throw new ConfigError('Falta RESEND_API_KEY: sin el correo de autorización no se puede cobrar mes a mes');
+  const mailFrom = (env.MAIL_FROM || '').trim() || 'Port St. Lucie SC Soccer School <youth@portstluciesc.com>';
+
   return Object.freeze({
+    mailer: resendKey ? Object.freeze({ apiKey: resendKey, from: mailFrom, test: paypalEnv !== 'live' }) : null,
     whatsappUrl,
     activeCampaign: acUrl ? Object.freeze({ url: acUrl, apiKey: acKey, test: paypalEnv !== 'live' }) : null,
     paypal: Object.freeze({

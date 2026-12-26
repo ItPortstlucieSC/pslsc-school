@@ -53,7 +53,8 @@
         <button class="link" type="button" data-add-child>+ Add another child</button>
 
         <label class="check"><input type="checkbox" name="guardian"><span>I’m the parent or legal guardian of the children listed, and I agree to be contacted about this registration.</span></label>
-        <label class="check"><input type="checkbox" name="release"><span data-release></span></label>
+        <!-- Firma electrónica del deslinde (texto en waiver.js) -->
+        <label class="check"><input type="checkbox" name="waiver"><span>I have read the <a href="/waiver" target="_blank" rel="noopener">Soccer School Waiver</a>, including the Notice to the Minor Child’s Natural Guardian. By checking this box, I electronically sign it for each child listed, as the child’s natural guardian.</span></label>
         <div class="hp" aria-hidden="true"><label for="company">Company</label><input id="company" name="company" tabindex="-1" autocomplete="off"></div>
 
         <p class="msg" data-form-msg role="alert"></p>
@@ -70,6 +71,11 @@
         </div>
         <fieldset class="plans" data-plans><legend class="visually-hidden">How do you want to pay?</legend></fieldset>
         <fieldset class="months" data-months hidden><legend>How many months?</legend></fieldset>
+        <!-- Lo que se cobra y cuándo, al lado de la autorización -->
+        <dl class="schedule" data-schedule></dl>
+        <!-- Dos aceptaciones separadas, a pedido del abogado: los términos y la autorización de pago -->
+        <label class="check"><input type="checkbox" data-accept-terms><span>I have read and agree to the <a href="/registration-terms" target="_blank" rel="noopener">Registration Terms and Refund Policy</a>.</span></label>
+        <h3 class="auth__title" data-auth-title>Automatic Payment Authorization</h3>
         <label class="check"><input type="checkbox" data-accept><span data-terms></span></label>
         <p class="msg" data-pay-msg role="status" aria-live="polite"></p>
         <div class="paypal" data-paypal></div>

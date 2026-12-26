@@ -2,19 +2,20 @@
 
 La inscripción se completa y se paga en `/register`. Hay dos opciones, por chico:
 
-| Opción | Hoy | Después | Camiseta amarilla |
+| Opción | Hoy | Después | Camiseta de entrenamiento |
 |---|---|---|---|
-| Programa de 4 meses | $399, en un solo pago | nada | incluida |
-| Mensual, de 1 a 4 meses | $130 + $44.99 + $2.92 de tax = $177.91 | $130 cada mes elegido; termina solo | obligatoria, en el primer pago |
+| Temporada completa | $399 + $2.92 de tax = $401.92, en un solo pago | nada | incluida |
+| Mensual, de 1 a 4 meses | $130 + $44.99 + $2.92 de tax = $177.91 | $130 el 11/2, 11/3 y 11/4, según los meses | obligatoria, en el primer pago |
 
-- El programa no se vende en cuotas: la camiseta va incluida y podrían cortar los pagos después de recibirla.
-- Mensual: un mes es un pago único; dos o más, una suscripción de PayPal con cantidad fija de cobros. Corre desde el día de la
-  inscripción (o desde el 11/1) y no puede pasar de `endsOn` (15/5). Al terminar, el chico puede volver a inscribirse, y si ya
-  tiene la camiseta no se le cobra de nuevo.
-- Sales tax: solo sobre la camiseta del mensual, 6,5% (`salesTax`; Florida 6% + Martin County 0,5%, donde se entrega).
-- Hermanos en la misma inscripción: 20% desde el segundo chico, sin tocar la camiseta aparte.
-- El programa se vende hasta el 31/1. Precios, fechas, cupo (`programSpots`) y deslinde (`RELEASE`) se cambian en `pricing.js`;
-  los precios están además en las preguntas frecuentes de `index.html`.
+- La temporada no se vende en cuotas: la camiseta va incluida y podrían cortar los pagos después de recibirla.
+- Mensual: un mes es un pago único; dos o más, una suscripción de PayPal con cantidad fija de cobros. El primer pago es un
+  cargo inicial aparte (`setup_fee`); los débitos programados son todos del mismo importe, y si uno falla no se suma al siguiente.
+- Todos los plazos empiezan el 11/1 (términos, sección 2). Se vende hasta el 31/1 (`closesOn`): para ingresos en febrero o
+  marzo el abogado tiene que definir fechas y precios.
+- Sales tax: solo sobre la camiseta, 6,5% (`salesTax`; Florida 6% + Martin County 0,5%, donde se entrega).
+- Hermanos en la misma inscripción: 20% desde el segundo chico, sin tocar la camiseta. **No figura en los términos: falta que el abogado lo sume.**
+- Precios, fechas y cupo (`programSpots`) se cambian en `pricing.js`; los precios están además en las preguntas frecuentes de
+  `index.html` y en `terms.js`.
 
 Mientras `liveReady` sea `false`, el servidor no cobra con PayPal live.
 
@@ -57,14 +58,42 @@ group by 1, 2 order by 1, 2;
 ```
 
 ## Sales tax cobrado (para declarar)
-Camisetas del plan mensual cobradas, por mes. Revisar aparte los reembolsos.
+Camisetas por opción y por mes. Revisar aparte los reembolsos.
 ```sql
-select date_trunc('month', p.created_at) as month, count(*) as jerseys,
+select date_trunc('month', p.created_at) as month, r.plan, count(*) as jerseys,
        count(*) * 44.99 as jersey_sales, round(count(*) * 44.99 * 0.065, 2) as sales_tax
 from public.school_registrations r, jsonb_array_elements(r.children) as c,
      lateral (select min(created_at) as created_at from public.school_payments where registration_id = r.id and status = 'completed') p
-where r.plan = 'month' and (c->>'jersey')::boolean and p.created_at is not null
-group by 1 order by 1;
+where (c->>'jersey')::boolean and p.created_at is not null
+group by 1, 2 order by 1, 2;
+```
+
+## Textos legales
+Son del abogado y van tal cual. Si manda otra versión: cambiar el texto y la versión (`WAIVER_VERSION` / `TERMS_VERSION`).
+
+| Texto | Archivo | Se lee en | Dónde se acepta |
+|---|---|---|---|
+| Waiver | `waiver.js` | `/waiver` | Paso 1: la casilla es la firma electrónica, para cada chico de la lista |
+| Registration Terms and Refund Policy | `terms.js` | `/registration-terms` | Paso 2, casilla obligatoria |
+| Autorización de pago (una por opción) | `authorizationText()` en `pricing.js` | paso 2 | Paso 2, casilla aparte |
+
+El servidor no crea el pago si falta alguna. En `consent` quedan versión, fecha, IP y el texto de la autorización; el texto
+exacto de cada versión queda en `school_settings`. El aviso en mayúsculas del waiver no se puede achicar (Florida 744.301).
+
+**Correo con la copia de la autorización** (Regulación E): lo manda el servidor por Resend (`server/mailer.js`) al que elige 2, 3
+o 4 meses, una sola vez, cuando ya pagó el primero. Si falla, lo reintenta el cron. No va por ActiveCampaign, que no le escribe
+a quien se dio de baja.
+```sql
+-- Firmas del waiver
+select p->>'name' as participant, p->>'birthDate' as birth_date, w->'guardian'->>'name' as signed_by,
+       w->>'signedAt' as signed_at, w->>'version' as version, w->>'ip' as ip
+from public.school_registrations r, lateral (select r.consent->'waiver' as w) x, jsonb_array_elements(w->'participants') as p
+where r.status in ('active', 'paid', 'past_due') order by 1;
+
+-- Con cobros automáticos y SIN el correo de autorización (tiene que dar vacío)
+select r.id, r.parent_email, r.created_at from public.school_registrations r
+where r.status in ('active', 'paid', 'past_due') and r.installment_count > 0
+  and not exists (select 1 from public.school_settings s where s.key = 'authorization_email:' || r.id);
 ```
 
 ## Datos médicos
@@ -106,7 +135,7 @@ El plan de cuotas de PayPal se crea solo la primera vez y su ID queda en `school
 
 ## Pendientes
 
-- Del abogado: texto de `RELEASE`, cancelaciones y reembolsos.
+- Del abogado: versión final de los términos, descuento por hermanos e ingresos después de enero.
 - Del club: cantidad de cupos, link de WhatsApp (`WHATSAPP_URL` en Vercel), dirección de The Farm.
 - Automatizaciones en ActiveCampaign (bienvenida y cuota rechazada).
 - Ciclo abril a abril.

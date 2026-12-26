@@ -40,7 +40,7 @@ const STATUS_LABEL = {
   refunded: 'Refunded',
   reversed: 'Payment reversed',
 };
-const PLAN_LABEL = { full: 'Four-month program', month: 'Monthly' };
+const PLAN_LABEL = { full: 'Full season', month: 'Monthly' };
 
 export function tagFor(status) {
   if (status === 'pending') return 'Soccer School 2027 - Form submitted';

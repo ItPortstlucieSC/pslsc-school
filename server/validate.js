@@ -4,12 +4,14 @@
  */
 
 import { PROGRAM, PLANS } from '../pricing.js';
+import { WAIVER_VERSION } from '../waiver.js';
+import { TERMS_VERSION } from '../terms.js';
 
 const TOP_KEYS = new Set(['parent', 'zip', 'children', 'consent', 'utm', 'company', 'turnstileToken']);
 const PARENT_KEYS = new Set(['firstName', 'lastName', 'email', 'phone']);
 const CHILD_KEYS = new Set(['firstName', 'lastName', 'birthDate', 'gender', 'size', 'medical']);
-const CONSENT_KEYS = new Set(['parentOrGuardian', 'release']);
-const CHECKOUT_KEYS = new Set(['reference', 'plan', 'quoted', 'accepted', 'months']);
+const CONSENT_KEYS = new Set(['parentOrGuardian', 'waiver', 'waiverVersion']);
+const CHECKOUT_KEYS = new Set(['reference', 'plan', 'quoted', 'accepted', 'months', 'termsAccepted', 'termsVersion']);
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z]{2,}$/i;
@@ -117,7 +119,8 @@ export function validateRegistration(body, { program: p = PROGRAM, today } = {})
   if (!consentIn || typeof consentIn !== 'object' || Array.isArray(consentIn)) fail('consent', 'Consent is required.');
   onlyKeys(consentIn, CONSENT_KEYS, 'consent');
   if (consentIn.parentOrGuardian !== true) fail('consent.parentOrGuardian', 'Please confirm you’re the parent or guardian.');
-  if (consentIn.release !== true) fail('consent.release', 'Please accept the medical release to continue.');
+  if (consentIn.waiver !== true) fail('consent.waiver', 'Please sign the waiver to continue.');
+  if (consentIn.waiverVersion !== WAIVER_VERSION) fail('consent.waiver', 'The waiver was updated. Please reload the page and sign it again.');
 
   let utm = {};
   if (body.utm !== undefined && body.utm !== null) {
@@ -135,7 +138,7 @@ export function validateRegistration(body, { program: p = PROGRAM, today } = {})
     parent,
     zip: zip.slice(0, 5),
     children,
-    consent: { parentOrGuardian: true, release: true },
+    consent: { parentOrGuardian: true },
     utm,
     turnstileToken,
   };
@@ -151,7 +154,9 @@ export function validateCheckout(body) {
   onlyKeys(body, CHECKOUT_KEYS, 'body');
   if (!isUuid(body.reference)) fail('reference', 'Please fill in the form again.');
   if (!PLANS.includes(body.plan)) fail('plan', 'Choose how you want to pay.');
-  if (body.accepted !== true) fail('accepted', 'Please accept the payment terms to continue.');
+  if (body.termsAccepted !== true) fail('termsAccepted', 'Please accept the Registration Terms and Refund Policy to continue.');
+  if (body.termsVersion !== TERMS_VERSION) fail('termsAccepted', 'The registration terms were updated. Please reload the page and review them.');
+  if (body.accepted !== true) fail('accepted', 'Please authorize the payment to continue.');
   const q = body.quoted;
   if (!q || !Number.isInteger(q.dueTodayCents) || !Number.isInteger(q.totalCents)) fail('quoted', 'Invalid value.');
   const months = body.months ?? 1;

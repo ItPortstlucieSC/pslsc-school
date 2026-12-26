@@ -1,17 +1,16 @@
 /** Tarjeta de una opción de pago (landing y formulario). Los montos salen de pricing.js. */
-import { PROGRAM, money, quote, maxMonths } from './pricing.js';
+import { PROGRAM, MAX_MONTHS, money, quote } from './pricing.js';
 
 export function planCopy(q) {
   const siblings = q.children > 1 ? ` ${PROGRAM.siblingDiscount * 100}% sibling discount applied.` : '';
+  const each = q.children > 1 ? ' each' : '';
   if (q.plan === 'full') {
-    const monthly = quote('month', q.children, undefined, { months: 4 });   // null si ya no quedan 4 meses para comparar
-    const save = monthly ? ` Save ${money(monthly.totalCents - q.totalCents)} compared to paying monthly.` : '';
-    return { name: 'Four-month program', badge: 'Limited spots', price: money(q.totalCents), detail: `One payment. Yellow training jersey${q.children > 1 ? 's' : ''} included.${save}${siblings}` };
+    const save = quote('month', q.children, undefined, { months: MAX_MONTHS }).totalCents - q.totalCents;
+    return { name: 'Full season', badge: 'Limited spots', price: `${money(q.totalCents - q.taxCents)} + tax`, detail: `One payment. Required training jersey included. Sales tax applies only to the jersey (${money(q.taxCents)}). Save ${money(save)} compared to paying for 4 months.${siblings}` };
   }
-  const max = maxMonths();
   const month = q.totalCents - q.jerseyCents - q.taxCents;   // la tarjeta muestra la cotización de un mes
-  const jersey = q.jerseys ? ` Training jersey not included. It is mandatory and paid with the first month: ${money(PROGRAM.jersey.cents)}${q.children > 1 ? ' each' : ''} + tax.` : '';
-  return { name: 'Monthly', price: `${money(month)} per month`, detail: `${max > 1 ? `Choose from 1 to ${max} months.` : 'One month.'}${jersey}${siblings}` };
+  const jersey = q.jerseys ? ` Training jersey not included. It is mandatory and paid with the first month: ${money(PROGRAM.jersey.cents)}${each} + tax.` : '';
+  return { name: 'Monthly', price: `${money(month)} per month`, detail: `Choose from 1 to ${MAX_MONTHS} months.${jersey}${siblings}` };
 }
 
 export function planCard(q, { checked = false } = {}) {

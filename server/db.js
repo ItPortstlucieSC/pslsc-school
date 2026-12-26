@@ -85,6 +85,11 @@ export function createDb({ url, serviceKey, fetchImpl = fetch }) {
       return rest('GET', `${TABLE}?parent_email=eq.${enc(email)}&status=in.(active,paid,past_due)&select=*&order=created_at.asc&limit=20`);
     },
 
+    /** Inscripciones pagas con cobros automáticos (para verificar que salió el correo con la autorización). */
+    listAutopay() {
+      return rest('GET', `${TABLE}?status=in.(active,paid,past_due)&installment_count=gt.0&order=created_at.desc&limit=500&select=id`);
+    },
+
     /** Chicos de un mail que ya recibieron la camiseta, aunque después hayan cancelado. */
     async listJerseyOwners(email) {
       const rows = await rest('GET', `${TABLE}?parent_email=eq.${enc(email)}&status=in.(active,paid,past_due,cancelled)&select=children&limit=50`);

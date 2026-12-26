@@ -1,11 +1,13 @@
 /**
- * Inscripción (/register): 1) datos del padre y de cada chico, 2) forma de pago y PayPal.
+ * Inscripción (/register): 1) datos, con la firma del deslinde, 2) forma de pago, términos, autorización y PayPal.
  * Los precios salen de pricing.js y los vuelve a calcular el servidor.
  */
 import { CONFIG } from './config.js';
 import { initAnalytics, track } from './analytics.js';
 import { readUtms } from './form.js';
-import { PROGRAM, PLANS, RELEASE, quote, isOpen, maxMonths, acceptanceText } from './pricing.js';
+import { WAIVER_VERSION } from './waiver.js';
+import { TERMS_VERSION } from './terms.js';
+import { PROGRAM, PLANS, MAX_MONTHS, quote, isOpen, money, longDate, authorizationText } from './pricing.js';
 import { planCard } from './plans.js';
 import { api, confirmPayment, mountPayPal } from './checkout.js';
 
@@ -15,6 +17,7 @@ const payment = $('[data-step="payment"]');
 const childrenBox = $('[data-children]');
 const plansBox = $('[data-plans]');
 const monthsBox = $('[data-months]');
+const acceptTerms = $('[data-accept-terms]');
 const accept = $('[data-accept]');
 
 // Referencia del último pago empezado: si el padre cierra o recarga, se puede saber si quedó pago.
@@ -84,7 +87,7 @@ function readForm() {
     zip: v('zip'),
     children: childBlocks().map((b) => Object.fromEntries([...b.querySelectorAll('[data-name], [data-dob]')]
       .map((el) => (el.dataset.name ? [el.dataset.name, el.value.trim()] : ['birthDate', readDob(el)])))),
-    consent: { parentOrGuardian: form.elements.guardian.checked, release: form.elements.release.checked },
+    consent: { parentOrGuardian: form.elements.guardian.checked, waiver: form.elements.waiver.checked, waiverVersion: WAIVER_VERSION },
     utm: readUtms(window.location.search),
     company: form.elements.company.value,
   };
@@ -100,7 +103,7 @@ function inputFor(field = '') {
     return parts.find((s) => !s.value) || parts[2];
   }
   if (field === 'consent.parentOrGuardian') return form.elements.guardian;
-  if (field === 'consent.release') return form.elements.release;
+  if (field === 'consent.waiver') return form.elements.waiver;
   return form.elements[field.replace('parent.', '')] || null;
 }
 
@@ -143,7 +146,7 @@ function firstEmpty(data) {
 
 const REQUIRED = {
   'consent.parentOrGuardian': 'Please confirm you’re the parent or legal guardian.',
-  'consent.release': 'Please accept the medical release to continue.',
+  'consent.waiver': 'Please read and sign the waiver to continue.',
 };
 
 async function submitDetails(event) {
@@ -172,7 +175,13 @@ async function submitDetails(event) {
   showPayment();
 }
 
-/* ---------- Paso 2 ---------- */
+function showStep(step, title) {
+  [form, payment].forEach((el) => { el.hidden = el !== step; });
+  title.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
+/* ---------- Paso 2: pago ---------- */
 
 const selectedPlan = () => $('input:checked', plansBox)?.value;
 const selectedMonths = () => Number($('input:checked', monthsBox)?.value) || 1;
@@ -183,7 +192,7 @@ const currentQuote = () => quoteFor(selectedPlan(), selectedMonths());
 function fillMonths() {
   const wanted = selectedMonths();
   monthsBox.querySelectorAll('label').forEach((el) => el.remove());
-  monthsBox.append(...Array.from({ length: maxMonths() }, (_, i) => {
+  monthsBox.append(...Array.from({ length: MAX_MONTHS }, (_, i) => {
     const label = Object.assign(document.createElement('label'), { className: 'months__opt' });
     label.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'months', value: i + 1, defaultChecked: i + 1 === wanted }),
       Object.assign(document.createElement('span'), { textContent: i ? `${i + 1} months` : '1 month' }));
@@ -191,17 +200,30 @@ function fillMonths() {
   }));
 }
 
-/** Si cambia lo que se paga, cambia el texto que se acepta: hay que volver a tildarlo. */
+/** Lo que se cobra hoy y cada cobro automático, con su fecha. */
+function fillSchedule(q) {
+  const row = (label, cents) => {
+    const div = document.createElement('div');
+    div.append(Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: money(cents) }));
+    return div;
+  };
+  $('[data-schedule]').replaceChildren(row('Today', q.dueTodayCents), ...q.installmentDates.map((d) => row(longDate(d), q.installmentCents)));
+}
+
+/** Si cambia lo que se paga, cambia la autorización: hay que volver a tildarla. */
 function updateTerms() {
   accept.checked = false;
-  $('[data-terms]').textContent = acceptanceText(currentQuote());
+  const q = currentQuote();
+  fillSchedule(q);
+  $('[data-auth-title]').hidden = !q.installmentCount;
+  $('[data-terms]').textContent = authorizationText(q);
   showMessage('[data-pay-msg]', '');
 }
 
 function getCheckout() {
   const q = currentQuote();
-  if (!q || !accept.checked) return null;
-  return { reference, plan: q.plan, months: q.plan === 'month' ? q.months : undefined, accepted: true, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
+  if (!q || !acceptTerms.checked || !accept.checked) return null;
+  return { reference, plan: q.plan, months: q.plan === 'month' ? q.months : undefined, termsAccepted: true, termsVersion: TERMS_VERSION, accepted: true, quoted: { dueTodayCents: q.dueTodayCents, totalCents: q.totalCents } };
 }
 
 function showPayment() {
@@ -211,10 +233,7 @@ function showPayment() {
   plansBox.querySelectorAll('.plan').forEach((el) => el.remove());
   plansBox.append(...quotes.map((q) => planCard(q, { checked: q.plan === chosen })));
   fillMonths();
-  form.hidden = true;
-  payment.hidden = false;
-  $('#pay-title').focus({ preventScroll: true });
-  window.scrollTo({ top: 0 });
+  showStep(payment, $('#pay-title'));
   selectPlan();
 }
 
@@ -269,7 +288,6 @@ async function recover() {
 }
 
 $('[data-season]').textContent = `${PROGRAM.label} · ${PROGRAM.season}`;
-$('[data-release]').textContent = RELEASE;
 addChild();
 if (!isOpen()) {
   form.replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Registration for this period is closed.' }));
@@ -287,9 +305,10 @@ if (!isOpen()) {
     refreshChildren();
     $('[data-add-child]').focus();
   });
-  $('[data-edit]').addEventListener('click', () => { payment.hidden = true; form.hidden = false; form.elements.firstName.focus(); });
+  $('[data-edit]').addEventListener('click', () => showStep(form, form.elements.firstName));
   plansBox.addEventListener('change', selectPlan);
   monthsBox.addEventListener('change', selectPlan);
+  for (const box of [acceptTerms, accept]) box.addEventListener('change', () => showMessage('[data-pay-msg]', ''));
   recover();
 }
 initAnalytics(CONFIG.analytics);
