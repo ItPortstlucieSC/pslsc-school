@@ -1,7 +1,8 @@
 {
   "cleanUrls": true,
-  "rewrites": [
-    { "source": "/payment-confirmed", "destination": "/confirmation" }
+  "redirects": [
+    { "source": "/thankyou", "destination": "/thank-you", "permanent": false },
+    { "source": "/payment-confirmed", "destination": "/thank-you", "permanent": false }
   ],
   "functions": {
     "api/**/*.js": { "maxDuration": 60 }

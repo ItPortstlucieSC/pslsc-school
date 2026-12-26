@@ -38,8 +38,9 @@ Cada cobro se guarda una sola vez, por su ID de PayPal, aunque el aviso llegue r
 
 ## Medir compras (Meta)
 
-La URL de compra confirmada es `/payment-confirmed`. Solo se llega si PayPal cobró, y el Pixel carga recién ahí. La página ya
-manda el evento `Purchase` con el monto, una vez por inscripción: no agregar otro `Purchase` por URL, porque se cuenta doble.
+La página de gracias es `/thank-you` y la puede abrir cualquiera. Al padre lo manda ahí `/confirmation` cuando PayPal cobró, con
+`?ref=`. Solo con un pago confirmado muestra el detalle y manda el evento `Purchase` con el monto, una vez por inscripción. Medir
+con `Purchase` y no por URL: abrir la página a mano también cuenta como visita.
 
 ## Estados (`school_registrations.status`)
 
