@@ -7,7 +7,7 @@ import { PROGRAM, PLANS } from '../pricing.js';
 import { WAIVER_VERSION, RELATIONSHIPS, US_STATES } from '../waiver.js';
 import { TERMS_VERSION } from '../terms.js';
 
-const TOP_KEYS = new Set(['parent', 'zip', 'children', 'consent', 'utm', 'company', 'turnstileToken']);
+const TOP_KEYS = new Set(['parent', 'zip', 'children', 'consent', 'utm', 'company']);
 const PARENT_KEYS = new Set(['firstName', 'lastName', 'relationship', 'email', 'phone', 'address', 'city', 'state']);
 const CHILD_KEYS = new Set(['firstName', 'lastName', 'birthDate', 'gender', 'size', 'medical']);
 const CONSENT_KEYS = new Set(['parentOrGuardian', 'waiver', 'waiverVersion']);
@@ -139,15 +139,12 @@ export function validateRegistration(body, { program: p = PROGRAM, today } = {})
     }
   }
 
-  const turnstileToken = cleanString(body.turnstileToken, 'turnstileToken', { max: 2048, optional: true });
-
   return {
     parent,
     zip: zip.slice(0, 5),
     children,
     consent: { parentOrGuardian: true },
     utm,
-    turnstileToken,
   };
 }
 

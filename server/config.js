@@ -4,6 +4,8 @@
  * Vercel (y en .env.local para desarrollo, que está en .gitignore): este repo es público.
  */
 
+import { PROGRAM } from '../pricing.js';
+
 export class ConfigError extends Error {
   constructor(message) {
     super(message);
@@ -70,7 +72,7 @@ export function loadConfig(env = process.env) {
   const mailFrom = (env.MAIL_FROM || '').trim() || 'Port St. Lucie SC Soccer School <contact@portstluciesc.com>';
 
   return Object.freeze({
-    mailer: resendKey ? Object.freeze({ apiKey: resendKey, from: mailFrom, test: paypalEnv !== 'live', siteUrl: origins.at(-1) }) : null,
+    mailer: resendKey ? Object.freeze({ apiKey: resendKey, from: mailFrom, test: paypalEnv !== 'live', siteUrl: env.VERCEL_ENV === 'preview' ? origins.at(-1) : origins[0] }) : null,
     whatsappUrl,
     activeCampaign: acUrl ? Object.freeze({ url: acUrl, apiKey: acKey, test: paypalEnv !== 'live' }) : null,
     paypal: Object.freeze({
@@ -83,11 +85,11 @@ export function loadConfig(env = process.env) {
     supabase: Object.freeze({
       url: supabaseUrl,
       serviceKey: required(env, 'SUPABASE_SERVICE_ROLE_KEY'),
+      // La base es una sola: las pruebas llevan otro nombre de programa y no se mezclan con las inscripciones reales.
+      program: paypalEnv === 'live' ? PROGRAM.id : `${PROGRAM.id}-test`,
     }),
     allowedOrigins: Object.freeze([...new Set(origins)]),
     // Opcionales: sin CRON_SECRET el endpoint de conciliación responde 503 (nunca queda abierto).
     cronSecret: (env.CRON_SECRET || '').trim() || null,
-    // Opcional: si está, el alta exige un token válido de Cloudflare Turnstile.
-    turnstileSecret: (env.TURNSTILE_SECRET || '').trim() || null,
   });
 }

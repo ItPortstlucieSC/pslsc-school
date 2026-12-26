@@ -21,7 +21,7 @@ function background(promise) {
   return undefined;
 }
 
-export function getDeps() {
+function getDeps() {
   if (cached) return cached;
   const config = loadConfig();
   cached = {

@@ -1,16 +1,5 @@
 /**
- * PSLSC Soccer School — landing (/school). Cablea la inscripción (opciones de pago → /register), la
- * ubicación, la carga opcional de analytics y el fade de las secciones. Config en config.js.
- *
- * 2026-12-22: se sacaron el intro con video (ahora el video va en una sección más abajo) y el formulario de
- * preinscripción. El código de ese form sigue en form.js por si vuelve; lo de abajo sobre ActiveCampaign aplica solo
- * a él. La inscripción con pago está en register.js.
- *
- * Envío: POST directo (fetch) a proc.php de ActiveCampaign, con los mismos campos que mandaría su
- * embed (ver buildPostPairs en form.js y los tokens en config.js). No se carga ningún JS de AC: el
- * embed de AC manda el form inyectando un <script> a su dominio, y eso lo bloquean Osano/bloqueadores
- * (bug real en el sitio del club, 24-09-2026). AC acepta el POST cross-origin y responde JSON:
- * {"action":"show_thank_you",...} o {"action":"show_error","data":{"message":...}}.
+ * Landing: opciones de pago (→ /register, ver register.js), ubicación, analytics, video y movimiento de las secciones.
  */
 import { CONFIG } from './config.js';
 import { initAnalytics } from './analytics.js';

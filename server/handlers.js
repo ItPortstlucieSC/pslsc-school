@@ -26,6 +26,7 @@ import { log, errInfo, maskEmail } from './log.js';
 const MAX_BODY = 16 * 1024;
 const MAX_WEBHOOK_BODY = 256 * 1024;
 const HOUR = 3600_000;
+const RECONCILE_MS = 35_000;   // la función se corta a los 60 s (vercel.json)
 
 // Límites por IP y por mail. Generosos para una familia real, cortos para un script.
 const LIMITS = {
@@ -48,14 +49,6 @@ async function enforceRateLimit(db, key, [limit, windowSec]) {
     return;
   }
   if (allowed === false) throw new HttpError(429, 'RATE_LIMITED', 'Too many attempts. Please wait a few minutes and try again.');
-}
-
-async function verifyTurnstile(secret, token, ip, fetchImpl = fetch) {
-  if (!token) return false;
-  const body = new URLSearchParams({ secret, response: token, remoteip: ip });
-  const res = await fetchImpl('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
-  const data = await res.json().catch(() => null);
-  return data?.success === true;
 }
 
 function asHttpError(err) {
@@ -82,17 +75,22 @@ async function publicPost(request, deps, name, limit, fn) {
 /** Hasta qué día tiene lugar una inscripción mensual. */
 const monthEnds = (reg) => termCovered(reg.installment_count + 1).to;
 
-/** Un chico que ya tiene lugar no se vuelve a inscribir ni a cobrar. Cuando se le terminan los meses, sí puede volver a inscribirse. */
-async function rejectIfEnrolled(db, email, children, today) {
+/** El chico que ya tiene lugar, con su inscripción. Cuando se le terminan los meses, puede volver a inscribirse. */
+async function findEnrolled(db, email, children, today) {
   const taken = new Map();
   for (const r of await db.listEnrolled(email)) {
     if (r.plan === 'month' && monthEnds(r) < today) continue;
     for (const c of r.children) taken.set(childKey(c), r);
   }
-  const dup = children.find((c) => taken.has(childKey(c)));
-  const reg = dup && taken.get(childKey(dup));
-  if (reg?.plan === 'month') throw new HttpError(409, 'ALREADY_ENROLLED', `${dup.firstName} is already enrolled until ${longDate(monthEnds(reg))}. You can register again after that date.`);
-  if (dup) throw new HttpError(409, 'ALREADY_ENROLLED', `${dup.firstName} is already enrolled with this email, so there is nothing else to pay. Check your inbox for the confirmation.`);
+  const child = children.find((c) => taken.has(childKey(c)));
+  return child ? { child, reg: taken.get(childKey(child)) } : null;
+}
+
+/** Un chico que ya tiene lugar no se vuelve a inscribir ni a cobrar. */
+async function rejectIfEnrolled(db, email, children, today) {
+  const dup = await findEnrolled(db, email, children, today);
+  if (dup?.reg.plan === 'month') throw new HttpError(409, 'ALREADY_ENROLLED', `${dup.child.firstName} is already enrolled until ${longDate(monthEnds(dup.reg))}. You can register again after that date.`);
+  if (dup) throw new HttpError(409, 'ALREADY_ENROLLED', `${dup.child.firstName} is already enrolled with this email, so there is nothing else to pay. Check your inbox for the confirmation.`);
 }
 
 /** Por chico: ¿ya tiene la camiseta de una inscripción anterior? No se le vuelve a cobrar. */
@@ -147,14 +145,11 @@ export function handleConfig(_request, { config }) {
 /* ------------------------------------------------------------------ 1. formulario */
 
 export function handleRegistration(request, deps) {
-  const { config, db } = deps;
+  const { db } = deps;
   return publicPost(request, deps, 'form', LIMITS.formPerIp, async (ip) => {
     const today = floridaDate(deps.now());
     const form = validateRegistration(await readJsonObject(request, MAX_BODY), { today });
     await enforceRateLimit(db, `form:email:${form.parent.email}`, LIMITS.formPerEmail);
-    if (config.turnstileSecret && !(await verifyTurnstile(config.turnstileSecret, form.turnstileToken, ip, deps.fetchImpl))) {
-      throw new HttpError(400, 'BOT_CHECK', 'Please complete the verification and try again.');
-    }
     if (!isOpen(today)) throw new HttpError(503, 'NOT_OPEN', 'Registration is not open right now.');
     await rejectIfEnrolled(db, form.parent.email, form.children, today);
 
@@ -162,7 +157,6 @@ export function handleRegistration(request, deps) {
     const { address, city, state, phone, email } = form.parent;
     const contact = { address, city, state, zip: form.zip, phone, email };
     const reg = await db.insertRegistration({
-      program: PROGRAM.id,
       parent_first_name: form.parent.firstName,
       parent_last_name: form.parent.lastName,
       parent_email: form.parent.email,
@@ -226,8 +220,8 @@ export function handleCreate(request, deps) {
 
     // Una inscripción tiene un solo pago de PayPal. Si ya empezó otro (cerró la ventana, cambió de plan), sigue en una copia.
     if (reg.status !== 'pending' || reg.paypal_order_id || reg.paypal_subscription_id) {
-      const { program, parent_first_name, parent_last_name, parent_email, parent_phone, zip, children, consent, utm, client_ip, user_agent } = reg;
-      reg = await db.insertRegistration({ program, parent_first_name, parent_last_name, parent_email, parent_phone, zip, children, consent, utm, client_ip, user_agent, ac_synced_status: reg.ac_synced_status === 'pending' ? 'pending' : null });
+      const { parent_first_name, parent_last_name, parent_email, parent_phone, zip, children, consent, utm, client_ip, user_agent } = reg;
+      reg = await db.insertRegistration({ parent_first_name, parent_last_name, parent_email, parent_phone, zip, children, consent, utm, client_ip, user_agent, ac_synced_status: reg.ac_synced_status === 'pending' ? 'pending' : null });
     }
     const at = new Date(deps.now()).toISOString();
     reg = await db.setPlan(reg.id, {
@@ -287,6 +281,10 @@ async function settleOrder(reg, source, deps) {
   const { paypal, db } = deps;
   let order = await paypal.getOrder(reg.paypal_order_id);
   if (order.status === 'APPROVED') {
+    // Dos pestañas abiertas: si el mismo chico ya se pagó con otra orden, esta no se cobra.
+    if (await findEnrolled(db, reg.parent_email, reg.children, floridaDate(deps.now()))) {
+      return (await db.setStatus({ registrationId: reg.id, from: ['pending', 'expired'], to: 'failed', source, payload: { reason: 'already_enrolled' } })).status;
+    }
     try {
       order = await paypal.captureOrder(reg.paypal_order_id, `capture-${reg.id}`);
     } catch (err) {
@@ -327,7 +325,7 @@ async function settleSubscription(reg, source, deps) {
 }
 
 /** Pone la inscripción al día con lo que dice PayPal y avisa a ActiveCampaign. Devuelve el estado. */
-export async function settle(reg, source, deps) {
+async function settle(reg, source, deps) {
   if (!['pending', 'active', 'past_due', 'expired', 'cancelled'].includes(reg.status)) return reg.status;
   if (!reg.paypal_order_id && !reg.paypal_subscription_id) return reg.status;
   const status = await (reg.paypal_order_id ? settleOrder : settleSubscription)(reg, source, deps);
@@ -491,7 +489,12 @@ export async function handleReconcile(request, deps) {
       const out = await db.setStatus({ registrationId: reg.id, from: ['pending'], to: 'expired', source: 'reconcile', payload: { reason } });
       if (out?.result === 'updated') summary.expired += 1;
     };
+    // El correo de confirmación no puede faltar, así que va primero.
+    if (deps.mailer) {
+      for (const reg of await db.listUnconfirmed()) if (await sendAuthorization(reg.id, deps)) summary.emails += 1;
+    }
     for (const reg of await db.listUnsettled(new Date(nowMs - 15 * 60_000).toISOString())) {
+      if (deps.now() - nowMs > RECONCILE_MS) break;   // deja tiempo para lo que sigue; mañana arranca por las que faltaron
       summary.checked += 1;
       try {
         const status = await settle(reg, 'reconcile', deps);
@@ -500,14 +503,11 @@ export async function handleReconcile(request, deps) {
         else if (status === 'pending' && nowMs - Date.parse(reg.created_at) > 24 * HOUR) await expire(reg, 'never_approved');
         else await db.touch(reg.id);   // al final de la cola: la próxima corrida empieza por las que no se revisaron
       } catch (err) {
+        await db.touch(reg.id);   // también al final de la cola: una con error no puede trabar a las demás
         if (err instanceof PayPalError && err.status === 404) { await expire(reg, 'not_found'); continue; }
         summary.errors += 1;
         log.error('reconcile_item_failed', { registrationId: reg.id, ...errInfo(err) });
       }
-    }
-    // El correo de confirmación no puede faltar: se revisan todas las inscripciones pagas.
-    if (deps.mailer) {
-      for (const reg of await db.listUnconfirmed()) if (await sendAuthorization(reg.id, deps)) summary.emails += 1;
     }
     for (const reg of await db.listAbandoned(new Date(nowMs - 48 * HOUR).toISOString())) await expire(reg, 'form_only');
     if (deps.activeCampaign) {

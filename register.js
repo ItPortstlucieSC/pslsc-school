@@ -3,8 +3,7 @@
  * Los precios salen de pricing.js y los vuelve a calcular el servidor.
  */
 import { CONFIG } from './config.js';
-import { initAnalytics, track } from './analytics.js';
-import { readUtms } from './form.js';
+import { initAnalytics, readUtms, track } from './analytics.js';
 import { WAIVER_VERSION, RELATIONSHIPS, US_STATES } from './waiver.js';
 import { TERMS_VERSION } from './terms.js';
 import { PROGRAM, PLANS, MAX_MONTHS, quote, isOpen, money, longDate, authorizationText } from './pricing.js';

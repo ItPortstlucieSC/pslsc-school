@@ -1,4 +1,12 @@
-/** Pixel de Meta y GA4 (opcional: solo si hay IDs en config.js). Lo usan la landing, el formulario y la confirmación. */
+/** UTM de la visita, Pixel de Meta y GA4 (solo si hay IDs en config.js). Lo usan la landing, el formulario y la confirmación. */
+
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+
+/** UTM presentes en la query string (recortados a 200 caracteres; los vacíos se omiten). */
+export function readUtms(search) {
+  const params = new URLSearchParams(search);
+  return Object.fromEntries(UTM_KEYS.map((key) => [key, (params.get(key) || '').trim().slice(0, 200)]).filter(([, value]) => value));
+}
 
 function loadScript(src) {
   const script = document.createElement('script');

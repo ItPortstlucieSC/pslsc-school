@@ -9,7 +9,7 @@ import { isUuid } from './validate.js';
 
 const TIMEOUT_MS = 8000;
 
-export class DbError extends Error {
+class DbError extends Error {
   constructor(message, status) {
     super(message);
     this.name = 'DbError';
@@ -17,10 +17,16 @@ export class DbError extends Error {
   }
 }
 
+/** Motivo del error para los logs. Sin `details`: Postgres pone ahí la fila entera, con los datos de la familia. */
+function reason(text) {
+  try { const { code, message } = JSON.parse(text); return `${code} ${message}`.slice(0, 200); } catch { return 'sin detalle'; }
+}
+
 const enc = encodeURIComponent;
 const TABLE = 'school_registrations';
+const HAS_SPOT = 'status=in.(active,paid,past_due)';
 
-export function createDb({ url, serviceKey, fetchImpl = fetch }) {
+export function createDb({ url, serviceKey, program, fetchImpl = fetch }) {
   async function rest(method, path, { body, prefer } = {}) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
@@ -44,17 +50,19 @@ export function createDb({ url, serviceKey, fetchImpl = fetch }) {
       clearTimeout(t);
     }
     const text = await res.text();
-    if (!res.ok) throw new DbError(`Supabase ${res.status}: ${text.slice(0, 200)}`, res.status);
+    if (!res.ok) throw new DbError(`Supabase ${res.status}: ${reason(text)}`, res.status);
     return text ? JSON.parse(text) : null;
   }
 
   const rpc = (name, args) => rest('POST', `rpc/${name}`, { body: args });
 
+  /** Listados: solo las inscripciones de este programa (reales o de prueba, ver config.js). */
+  const list = (filter) => rest('GET', `${TABLE}?program=eq.${enc(program)}&${filter}`);
   const one = async (filter) => (await rest('GET', `${TABLE}?${filter}&select=*&limit=1`))[0] || null;
 
   return {
     async insertRegistration(row) {
-      return (await rest('POST', `${TABLE}?select=*`, { body: row, prefer: 'return=representation' }))[0];
+      return (await rest('POST', `${TABLE}?select=*`, { body: { ...row, program }, prefer: 'return=representation' }))[0];
     },
 
     /** Fija el plan y los montos cotizados. Solo si sigue pendiente y todavía no tiene un pago de PayPal asociado. */
@@ -82,13 +90,13 @@ export function createDb({ url, serviceKey, fetchImpl = fetch }) {
 
     /** Inscripciones con lugar tomado de un mail (para no inscribir dos veces y para mandar todos los chicos a AC). */
     listEnrolled(email) {
-      return rest('GET', `${TABLE}?parent_email=eq.${enc(email)}&status=in.(active,paid,past_due)&select=*&order=created_at.asc&limit=20`);
+      return list(`parent_email=eq.${enc(email)}&${HAS_SPOT}&select=*&order=created_at.asc&limit=20`);
     },
 
     /** Inscripciones pagas a las que todavía no les salió el correo de confirmación. */
     async listUnconfirmed() {
       const [paid, sent] = await Promise.all([
-        rest('GET', `${TABLE}?status=in.(active,paid,past_due)&order=created_at.desc&limit=500&select=id`),
+        list(`${HAS_SPOT}&order=created_at.desc&limit=500&select=id`),
         rest('GET', 'school_settings?key=like.authorization_email:*&select=key&limit=5000'),
       ]);
       const done = new Set(sent.map((s) => s.key));
@@ -97,27 +105,27 @@ export function createDb({ url, serviceKey, fetchImpl = fetch }) {
 
     /** Chicos de un mail que ya recibieron la camiseta, aunque después hayan cancelado. */
     async listJerseyOwners(email) {
-      const rows = await rest('GET', `${TABLE}?parent_email=eq.${enc(email)}&status=in.(active,paid,past_due,cancelled)&select=children&limit=50`);
+      const rows = await list(`parent_email=eq.${enc(email)}&status=in.(active,paid,past_due,cancelled)&select=children&limit=50`);
       return rows.flatMap((r) => r.children.filter((c) => c.jersey));
     },
 
     /** Chicos que ya tienen lugar con el programa de 4 meses (para el cupo). */
     async countProgramChildren() {
-      const rows = await rest('GET', `${TABLE}?plan=eq.full&status=in.(active,paid,past_due)&select=children`);
+      const rows = await list(`plan=eq.full&${HAS_SPOT}&select=children`);
       return rows.reduce((n, r) => n + r.children.length, 0);
     },
 
     /** Para la conciliación: con pago de PayPal iniciado y sin terminar. */
     listUnsettled(olderThanIso, limit = 50) {
-      return rest('GET', `${TABLE}?status=in.(pending,active,past_due)&or=(paypal_order_id.not.is.null,paypal_subscription_id.not.is.null)&updated_at=lt.${enc(olderThanIso)}&order=updated_at.asc&limit=${limit}&select=*`);
+      return list(`status=in.(pending,active,past_due)&or=(paypal_order_id.not.is.null,paypal_subscription_id.not.is.null)&updated_at=lt.${enc(olderThanIso)}&order=updated_at.asc&limit=${limit}&select=*`);
     },
     /** Formularios que nunca llegaron a PayPal. */
     listAbandoned(olderThanIso, limit = 50) {
-      return rest('GET', `${TABLE}?status=eq.pending&paypal_order_id=is.null&paypal_subscription_id=is.null&created_at=lt.${enc(olderThanIso)}&limit=${limit}&select=*`);
+      return list(`status=eq.pending&paypal_order_id=is.null&paypal_subscription_id=is.null&created_at=lt.${enc(olderThanIso)}&limit=${limit}&select=*`);
     },
     /** Estados que no llegaron a ActiveCampaign (se cayó o tardó). */
     async listUnsynced(limit = 200) {
-      const rows = await rest('GET', `${TABLE}?status=not.in.(expired,failed)&order=updated_at.desc&limit=${limit}&select=*`);
+      const rows = await list(`status=not.in.(expired,failed)&order=updated_at.desc&limit=${limit}&select=*`);
       return rows.filter((r) => r.ac_synced_status !== r.status);
     },
     async setSynced(id, status) {

@@ -28,10 +28,6 @@
   --aqua: #AAF6E6;
   --ink: #1C1C1C;
   --paper: #FFFFFF;
-  --c-explorers: #FF7800;
-  --c-sailors: #FEEB0A;
-  --c-mates: #FE00FE;
-  --c-captains: #2EE600;
   --muted: #555555;
   --line: rgba(28, 28, 28, .15);
   --error: #C4003A;
@@ -44,7 +40,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scrollbar-gutter: stable; } /* gutter fijo: al sacar el overflow:hidden del intro no aparece la barra y no salta todo (CLS 0,83 en PageSpeed) */
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body {
   margin: 0;
   background: var(--ink); /* es lo que asoma en iPhone detrás de la hora y debajo del pie */
@@ -78,7 +74,6 @@ a { color: inherit; }
   border: 0;
 }
 .arrow { width: .7em; height: .7em; flex: none; }
-.arrow--up { transform: rotate(-90deg); }
 
 /* ---------- Barra del club ---------- */
 .clubbar { background: var(--ink); color: #fff; }
@@ -146,24 +141,7 @@ a { color: inherit; }
   font-size: 16px; /* 16px evita el zoom automático de iOS */
 }
 .input::placeholder { color: #8a8a8a; }
-.input[aria-invalid="true"],
-[data-ss-ages][aria-invalid="true"] .chip span { border-color: var(--red); }
-
-.chips { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; max-width: 420px; }
-.chip { position: relative; }
-.chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.chip span {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  font-size: 15px;
-  font-weight: 700;
-  user-select: none;
-}
-.chip input:checked + span { background: var(--ink); color: var(--aqua); }
-.chip input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 2px; }
+.input[aria-invalid="true"] { border-color: var(--red); }
 
 .check { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; font-size: 14px; line-height: 1.4; color: #333; cursor: pointer; }
 .check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
@@ -201,13 +179,8 @@ a { color: inherit; }
 .msg[data-state="err"] { color: var(--error); font-weight: 700; }
 .legal { font-size: 12px; color: var(--muted); line-height: 1.4; margin-top: 12px; }
 
-.success { text-align: center; padding: 20px 4px; outline: none; }
-.success__title { font-size: 44px; margin-bottom: 10px; }
-.success p { font-size: 17px; }
-
 /* ---------- Secciones ---------- */
 .section { padding: 56px 0; }
-.section--tight { padding-top: 0; }
 .section--ink { background: var(--ink); color: #fff; }
 .section--red { background: var(--red); color: #fff; text-align: center; }
 .h2 { font-size: clamp(40px, 9.5vw, 64px); margin-bottom: 24px; }
@@ -216,46 +189,6 @@ a { color: inherit; }
 .pillar { display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: baseline; }
 .pillar__name { font-size: 42px; }
 .pillar p { font-size: 17px; }
-
-.cats { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: cat; }
-.cat { position: relative; overflow: hidden; min-height: 190px; padding: 18px 18px 16px; border-radius: 0 28px 0 0; color: var(--ink); counter-increment: cat; }
-.cat > * { position: relative; z-index: 1; }
-/* Número fantasma de la etapa, asomando por la esquina de abajo a la derecha */
-.cat::after {
-  content: '0' counter(cat);
-  position: absolute;
-  z-index: 0;
-  right: -4px;
-  bottom: -.14em;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 104px;
-  line-height: 1;
-  color: rgba(28, 28, 28, .13);
-  pointer-events: none;
-}
-.cat h3 { font-size: 32px; }
-.cat p { margin-top: 8px; font-size: 16px; line-height: 1.35; }
-.cat--explorers { background: var(--c-explorers); }
-.cat--sailors { background: var(--c-sailors); }
-.cat--mates { background: var(--c-mates); }
-.cat--captains { background: var(--c-captains); }
-/* Teléfonos y tablets: las etapas van en un carrusel horizontal con snap, asomando la siguiente */
-@media (max-width: 959px) {
-  .cats {
-    grid-auto-flow: column;
-    grid-auto-columns: min(76%, 300px);
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: var(--gutter);
-    margin: 0 calc(-1 * var(--gutter));
-    padding: 0 var(--gutter);
-    scrollbar-width: none;
-  }
-  .cats::-webkit-scrollbar { display: none; }
-  .cat { scroll-snap-align: start; }
-}
 
 .why__title { color: var(--aqua); }
 .reasons { margin: 0; padding: 0; list-style: none; }
@@ -332,13 +265,7 @@ a { color: inherit; }
 }
 .plan__detail { font-size: 14px; color: var(--muted); }
 .plan__price { font-family: var(--font-display); font-weight: 800; font-size: 30px; line-height: 1; margin-top: 4px; }
-.plan__price small { font-size: .55em; margin-left: 2px; }
-.plan__price--soon { font-family: var(--font-body); font-size: 14px; font-weight: 700; color: var(--ink); }
-.plans--single .plan { cursor: default; }
-.plans--single .plan__body { padding-left: 16px; border-color: var(--ink); background: #f6fffd; }
-.plans--single .plan__body::before { display: none; }
 .reg__btn { width: 100%; margin-top: 18px; }
-.reg__btn.is-disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- Comparativa: rec / Soccer School / travel ---------- */
 /* Nuestra columna: cabecera roja con el logo y la esquina redondeada del manual, y cuerpo ink que baja hasta fundirse con
@@ -439,19 +366,19 @@ a { color: inherit; }
    Se anima `translate` y no `transform`, para no pisar el hover de las tarjetas. */
 @keyframes rise { from { opacity: 0; translate: 0 var(--rise, 24px); } }
 .w { display: inline-block; --rise: .5em; }
-.reveal-on [data-reveal]:not(.is-in) :is(.w, .pillar, .cat, .reasons li, .faq details, .btn, .claim__sub),
+.reveal-on [data-reveal]:not(.is-in) :is(.w, .pillar, .reasons li, .faq details, .btn, .claim__sub),
 .reveal-on:not(.page-in) .hero :is(.w, .hero__lead) { opacity: 0; }
-.reveal-on [data-reveal].is-in :is(.w, .pillar, .cat, .reasons li, .faq details, .btn, .claim__sub),
+.reveal-on [data-reveal].is-in :is(.w, .pillar, .reasons li, .faq details, .btn, .claim__sub),
 .reveal-on.page-in .hero :is(.w, .hero__lead) {
   animation: rise .7s cubic-bezier(.2, .7, .2, 1) both;
   animation-delay: calc(var(--d, 0ms) + var(--i, 0) * var(--step, 70ms));
 }
-:is(.pillars, .cats, .reasons, .faq) > :nth-child(2) { --i: 1; }
-:is(.pillars, .cats, .reasons, .faq) > :nth-child(3) { --i: 2; }
-:is(.pillars, .cats, .reasons, .faq) > :nth-child(4) { --i: 3; }
-:is(.pillars, .cats, .reasons, .faq) > :nth-child(5) { --i: 4; }
+:is(.pillars, .reasons, .faq) > :nth-child(2) { --i: 1; }
+:is(.pillars, .reasons, .faq) > :nth-child(3) { --i: 2; }
+:is(.pillars, .reasons, .faq) > :nth-child(4) { --i: 3; }
+:is(.pillars, .reasons, .faq) > :nth-child(5) { --i: 4; }
 .faq > :nth-child(n+6) { --i: 5; }
-:is(.pillar, .cat, .reasons li, .faq details) { --step: 90ms; --d: 180ms; } /* después de las palabras del título */
+:is(.pillar, .reasons li, .faq details) { --step: 90ms; --d: 180ms; } /* después de las palabras del título */
 .pillar { --d: 0ms; }
 .claim__line:nth-child(2) { --d: 210ms; }
 .claim__sub { --d: 520ms; }
@@ -462,30 +389,21 @@ a { color: inherit; }
 .hero__lead { --d: 500ms; }
 
 /* Microinteracciones */
-@keyframes pop { 50% { transform: scale(1.14); } }
 @media (prefers-reduced-motion: no-preference) {
   .arrow { transition: translate .2s ease; }
   .btn:hover .arrow { translate: 4px 0; }
-  .btn:hover .arrow--up { translate: 0 -4px; }
-  .chip span { transition: background-color .15s ease, color .15s ease; }
-  .chip input:checked + span { animation: pop .3s ease; }
-  .cat { transition: transform .25s ease, box-shadow .25s ease; }
-}
-@media (hover: hover) and (min-width: 960px) and (prefers-reduced-motion: no-preference) {
-  .cat:hover { transform: translateY(-6px); box-shadow: 0 16px 28px rgba(0, 0, 0, .14); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .faq summary::after { transition: none; }
 }
 
-/* Teléfonos muy angostos: los chips pasan a dos filas para no bajar de 24px */
+/* Teléfonos muy angostos: que la comparativa entre sin cortar palabras */
 @media (max-width: 359px) {
   .compare { font-size: 11px; }
   .compare th, .compare td { padding-inline: 1px; }
   .compare tr > .is-us { width: 28%; }
   .compare tbody .is-us strong { font-size: 17px; }
-  .chips { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .clubbar__tag { display: none; }
 }
 
@@ -505,16 +423,10 @@ a { color: inherit; }
   .card { padding: 30px; }
   .form__title { font-size: 40px; }
   .section { padding: 84px 0; }
-  .section--tight { padding-top: 0; }
-  .pillars { grid-template-columns: repeat(3, 1fr); gap: 48px; }
+    .pillars { grid-template-columns: repeat(3, 1fr); gap: 48px; }
   .pillar { display: block; }
   .pillar__name { font-size: 76px; margin-bottom: 12px; }
   .pillar p { font-size: 18px; max-width: 300px; }
-  .cats { grid-template-columns: repeat(4, 1fr); gap: 16px; }
-  .cat { min-height: 220px; padding: 24px 22px; border-radius: 0 40px 0 0; }
-  .cat::after { font-size: 128px; }
-  .cat h3 { font-size: 36px; }
-  .cat p { font-size: 15px; }
   .split { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: start; }
   .reasons li { font-size: 20px; padding: 16px 0; }
   .footer .wrap { justify-content: space-between; }

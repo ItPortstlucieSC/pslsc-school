@@ -1,7 +1,7 @@
 /** Tarjeta de una opción de pago (landing y formulario). Los montos salen de pricing.js. */
 import { PROGRAM, MAX_MONTHS, money, quote } from './pricing.js';
 
-export function planCopy(q) {
+function planCopy(q) {
   const each = q.children > 1 ? ' each' : '';
   if (q.plan === 'full') {
     const save = quote('month', q.children, undefined, { months: MAX_MONTHS }).totalCents - q.totalCents;

@@ -11,7 +11,7 @@
 import { money } from '../pricing.js';
 
 const TIMEOUT_MS = 6000;
-export const MAX_CHILD_FIELDS = 5;
+const MAX_CHILD_FIELDS = 5;
 /** Lista de los inscriptos. Sin estar suscripto a una lista, AC no le manda a nadie los mails de una automatización. */
 export const AC_LIST = 'Soccer School 2027 - Enrolled';
 
@@ -44,7 +44,7 @@ const STATUS_LABEL = {
 };
 const PLAN_LABEL = { full: 'Full season', month: 'Monthly' };
 
-export function tagFor(status) {
+function tagFor(status) {
   if (status === 'pending') return 'Soccer School 2027 - Form submitted';
   if (status === 'active' || status === 'paid') return 'Soccer School 2027 - Enrolled';
   return 'Soccer School 2027 - Payment issue';
@@ -75,7 +75,7 @@ export function contactFields(reg, children) {
 /** '2018-05-10' -> '05/10/2018' (mes/día/año). */
 const usDate = (iso) => iso.replace(/^(\d+)-(\d+)-(\d+)$/, '$2/$3/$1');
 
-export function noteText(reg, test) {
+function noteText(reg, test) {
   return [
     `${test ? '[TEST] ' : ''}Soccer School: ${STATUS_LABEL[reg.status] || reg.status}`,
     `Reference: ${reg.id}`,

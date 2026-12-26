@@ -31,7 +31,7 @@ PayPal si cobró. Solo con ese "sí" aparece la confirmación.
 | PayPal tarda en cobrar | `/confirmation` sigue consultando y pide que no pague de nuevo |
 | Tampoco llegó el webhook | Cron diario (`/api/cron/reconcile`) |
 | Cierra PayPal sin pagar | Queda `pending`, no se le confirma nada. Puede volver a intentar |
-| Intenta pagar dos veces al mismo chico | El servidor lo frena: ya está inscripto |
+| Intenta pagar dos veces al mismo chico | El servidor lo frena, también si tenía dos pestañas abiertas (pagos únicos) |
 | El monto cobrado no coincide | Queda en `review`, nunca confirmado |
 
 Cada cobro se guarda una sola vez, por su ID de PayPal, aunque el aviso llegue repetido.
@@ -47,13 +47,17 @@ manda el evento `Purchase` con el monto, una vez por inscripción: no agregar ot
 `cancelled` cortó los pagos antes de terminar · `review` mirar a mano · `refunded` / `reversed` · `failed` / `expired`.
 Tienen lugar: `active`, `paid` y `past_due`.
 
+La base es una sola para pruebas y producción. Las inscripciones hechas con PayPal sandbox se guardan con
+`program = 'soccer-school-2027-test'` y nunca se mezclan con las reales: no ocupan cupo, no bloquean a nadie y el cron de
+producción no las toca. Las consultas de abajo cuentan solo las reales.
+
 ## Talles para el preencargo de ropa
 En el SQL Editor de Supabase (cuenta solo a los chicos con lugar):
 ```sql
 select c->>'gender' as gender, c->>'size' as size, count(*) as children,
        count(*) filter (where (c->>'jersey')::boolean) as yellow_jerseys
 from public.school_registrations, jsonb_array_elements(children) as c
-where status in ('active', 'paid', 'past_due')
+where program = 'soccer-school-2027' and status in ('active', 'paid', 'past_due')
 group by 1, 2 order by 1, 2;
 ```
 
@@ -64,7 +68,7 @@ select date_trunc('month', p.created_at) as month, r.plan, count(*) as jerseys,
        count(*) * 44.99 as jersey_sales, round(count(*) * 44.99 * 0.065, 2) as sales_tax
 from public.school_registrations r, jsonb_array_elements(r.children) as c,
      lateral (select min(created_at) as created_at from public.school_payments where registration_id = r.id and status = 'completed') p
-where (c->>'jersey')::boolean and p.created_at is not null
+where r.program = 'soccer-school-2027' and (c->>'jersey')::boolean and p.created_at is not null
 group by 1, 2 order by 1, 2;
 ```
 
@@ -91,11 +95,11 @@ select p->>'name' as participant, p->>'birthDate' as birth_date, w->'guardian'->
        concat_ws(', ', p->>'address', p->>'city', p->>'state', p->>'zip') as address, p->>'phone' as phone, p->>'email' as email,
        w->>'signedAt' as signed_at, w->>'version' as version, w->>'ip' as ip
 from public.school_registrations r, lateral (select r.consent->'waiver' as w) x, jsonb_array_elements(w->'participants') as p
-where r.status in ('active', 'paid', 'past_due') order by 1;
+where r.program = 'soccer-school-2027' and r.status in ('active', 'paid', 'past_due') order by 1;
 
 -- Pagaron y NO les salió el correo de confirmación (tiene que dar vacío)
 select r.id, r.parent_email, r.created_at from public.school_registrations r
-where r.status in ('active', 'paid', 'past_due')
+where r.program = 'soccer-school-2027' and r.status in ('active', 'paid', 'past_due')
   and not exists (select 1 from public.school_settings s where s.key = 'authorization_email:' || r.id);
 ```
 
@@ -104,7 +108,7 @@ Quedan solo en Supabase: no van a ActiveCampaign ni a los mails.
 ```sql
 select c->>'firstName' as first_name, c->>'lastName' as last_name, c->>'medical' as medical, parent_phone
 from public.school_registrations, jsonb_array_elements(children) as c
-where status in ('active', 'paid', 'past_due') and c->>'medical' is not null;
+where program = 'soccer-school-2027' and status in ('active', 'paid', 'past_due') and c->>'medical' is not null;
 ```
 
 ## ActiveCampaign
@@ -130,8 +134,12 @@ actualiza con cada cambio. Además queda una nota con el detalle. Hasta 5 chicos
    `PAYMENT.SALE.COMPLETED`, `.REFUNDED`, `.REVERSED`, `BILLING.SUBSCRIPTION.ACTIVATED`, `.CANCELLED`, `.SUSPENDED`,
    `.EXPIRED`, `.PAYMENT.FAILED`.
 3. **Variables en Vercel:** las de `.env.example`. En Preview van las de sandbox; las previews rechazan `live`.
-4. **ActiveCampaign:** correr `tools/ac-setup.mjs` y crear a mano la lista `Soccer School 2027 - Enrolled` (sin ella no sale el mail de bienvenida).
+4. **ActiveCampaign:** correr `tools/ac-setup.mjs` y crear a mano la lista `Soccer School 2027 - Enrolled` (sin ella no se puede escribir a los inscriptos desde AC).
 5. **Probar** en la preview de la rama con una cuenta personal de sandbox.
+   Una sola vez, antes de salir: separar las pruebas viejas, que se guardaron como reales.
+   ```sql
+   update public.school_registrations set program = 'soccer-school-2027-test' where program = 'soccer-school-2027';
+   ```
 6. **Live:** app y webhook de la cuenta Business del club, `PAYPAL_ENV=live` en Production y `liveReady: true`.
 
 El plan de cuotas de PayPal se crea solo la primera vez y su ID queda en `school_settings`.
@@ -139,6 +147,7 @@ El plan de cuotas de PayPal se crea solo la primera vez y su ID queda en `school
 ## Pendientes
 
 - Del abogado: versión final de los términos e ingresos después de enero.
-- Del club: cantidad de cupos, link de WhatsApp (`WHATSAPP_URL` en Vercel), dirección de The Farm.
-- Automatizaciones en ActiveCampaign (bienvenida y cuota rechazada).
+- Del club: cantidad de cupos, link de WhatsApp (`WHATSAPP_URL` en Vercel).
+- En ActiveCampaign: pausar "Soccer School 2027 - Welcome" (la reemplaza el correo de confirmación) y dejar activa "- Payment issue".
+- Definir cuánto tiempo se guardan los formularios que nunca se pagaron (tienen datos de menores).
 - Ciclo abril a abril.

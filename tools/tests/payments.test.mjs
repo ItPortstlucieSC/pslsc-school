@@ -10,6 +10,8 @@ import { WAIVER_VERSION, WAIVER_NOTICE } from '../../waiver.js';
 import { TERMS_VERSION } from '../../terms.js';
 import { LEGAL } from '../../server/legal.js';
 import { authorizationEmail, createMailer } from '../../server/mailer.js';
+import { readUtms } from '../../analytics.js';
+import { createDb } from '../../server/db.js';
 import { loadConfig, ConfigError } from '../../server/config.js';
 import { createPayPal, PayPalError, extractCapture } from '../../server/paypal.js';
 import { createActiveCampaign, contactFields, AC_FIELDS, AC_LIST } from '../../server/activecampaign.js';
@@ -111,7 +113,7 @@ function setup(over = {}) {
   let now = Date.parse('2026-12-23T15:00:00Z');
   const synced = [];
   return {
-    config: { allowedOrigins: [ORIGIN], cronSecret: 'c'.repeat(64), turnstileSecret: null, paypal: { env: 'sandbox', clientId: 'client-id-de-prueba-123' } },
+    config: { allowedOrigins: [ORIGIN], cronSecret: 'c'.repeat(64), paypal: { env: 'sandbox', clientId: 'client-id-de-prueba-123' } },
     db: fakeDb(() => now), paypal: fakePayPal(), synced,
     activeCampaign: { async sync(reg, children) { synced.push({ status: reg.status, email: reg.parent_email, children: children.map((c) => c.firstName) }); } },
     now: () => now, advance(ms) { now += ms; }, ...over,
@@ -732,4 +734,47 @@ test('ActiveCampaign: suscribe a la lista solo al que pagó y nunca re-suscribe 
   const noList = await run({ status: 'paid', lists: [] });
   assert.deepEqual(noList.subs, []);
   assert.equal(noList.missing.length, 1);
+});
+
+test('dos pestañas: si el chico ya se pagó con otra orden, la segunda no se cobra', async () => {
+  const d = setup();
+  const a = await start(d, 'full');
+  const b = await start(d, 'full');
+  for (const p of [a, b]) d.paypal.orders.get(p.paypalId).status = 'APPROVED';
+  assert.equal((await confirm(d, a.reference)).state, 'enrolled');
+  assert.equal((await confirm(d, b.reference)).state, 'not_paid');
+  assert.equal(d.paypal.captures, 1);
+});
+
+test('cron: una inscripción con error va al final de la cola y corta antes de que se acabe el tiempo', async () => {
+  const d = setup();
+  const p = await start(d, 3);
+  approveSub(d, p.paypalId);
+  await confirm(d, p.reference);
+  d.paypal.down = true;
+  const touched = [];
+  d.db.touch = async (id) => { touched.push(id); };
+  d.db.listUnsettled = async () => [d.db.regs.get(p.reference)];
+  assert.equal((await cron(d)).errors, 1);
+  assert.deepEqual(touched, [p.reference]);
+  let t = d.now();
+  d.now = () => (t += 40_000);
+  assert.equal((await cron(d)).checked, 0);
+});
+
+test('base: las pruebas de sandbox no se mezclan con las reales, y los errores no llevan datos de la familia', async () => {
+  const calls = [];
+  const db = createDb({ url: 'https://x.supabase.co', serviceKey: 'k', program: 'p-test', fetchImpl: async (url, init) => { calls.push({ url, body: init.body }); return new Response('[]'); } });
+  await db.insertRegistration({ program: 'otro', zip: '34986' });
+  assert.equal(JSON.parse(calls[0].body).program, 'p-test');
+  calls.length = 0;
+  await db.listEnrolled('a@b.co'); await db.listUnsettled('2026'); await db.listAbandoned('2026'); await db.listUnsynced(); await db.countProgramChildren();
+  assert.ok(calls.every((c) => c.url.includes('?program=eq.p-test&')));
+  const failing = createDb({ url: 'https://x.supabase.co', serviceKey: 'k', program: 'p', fetchImpl: async () => Response.json({ code: '23514', message: 'violates check', details: 'Failing row contains (Leo, ana@example.com)' }, { status: 400 }) });
+  await assert.rejects(failing.getSetting('x'), (e) => /23514 violates check/.test(e.message) && !/Leo|ana@/.test(e.message));
+});
+
+test('readUtms: solo claves utm_*, recortadas y sin vacías', () => {
+  assert.deepEqual(readUtms('?utm_source=instagram&utm_medium=%20paid%20&utm_campaign=&gclid=123'), { utm_source: 'instagram', utm_medium: 'paid' });
+  assert.equal(readUtms(`?utm_term=${'x'.repeat(300)}`).utm_term.length, 200);
 });
