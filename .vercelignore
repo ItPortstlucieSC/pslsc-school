@@ -1,0 +1,6 @@
+# No se publican: pruebas, documentación y SQL
+tools/
+docs/
+supabase/
+README.md
+.env*
