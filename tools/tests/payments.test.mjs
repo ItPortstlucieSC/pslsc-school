@@ -572,6 +572,7 @@ test('correo de confirmación: le llega una vez a todo el que paga, con el texto
   const { consent } = d.db.regs.get(p.reference);
   assert.equal(subject, 'Soccer School registration confirmed - 3 months');
   assert.ok(text.includes(consent.payment));
+  assert.ok(text.indexOf('Welcome aboard!') < text.indexOf('Your Port St. Lucie SC Soccer School registration is confirmed'));   // la bienvenida va antes de lo legal
   assert.match(html, /Leo[^<]*<\/td><td[^>]*>Size /);
   assert.match(text, /January 11 through April 10, 2027[\s\S]*\$177.91 - \$130 for first-month tuition[\s\S]*February 11, 2027: \$130\n\nMarch 11, 2027: \$130\n\nNo further automatic tuition payments are scheduled after March 11\./);
 });

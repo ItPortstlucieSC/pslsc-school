@@ -40,7 +40,16 @@ const paidInstallments = (reg) => (reg.installment_count ? Math.max(0, Math.roun
  * En un párrafo, ['Negrita', ' resto'] pone en negrita el comienzo.
  */
 
-/** Confirmación. Lo del abogado va primero, entero y en su orden; los datos del chico van después de la firma. */
+/** Bienvenida del club (Agustín, 2026-12-26): abre la confirmación. */
+const WELCOME = [
+  "Thank you for choosing Port St. Lucie SC Soccer School! We're excited to confirm that your registration is complete and your payment has been successfully processed.",
+  'We look forward to sharing an exciting journey where children can learn, play, make new friends, and grow through soccer within a professional soccer club.',
+  "Our first cycle begins on January 11, 2027, at The Farm in Palm City. We'll be sharing a Family Welcome Guide soon, including the specific training schedule for each age group and all the practical information you'll need to prepare for the start of the program.",
+  'Welcome aboard!',
+  ['Your journey starts here. Learn. Play. Enjoy.', ''],
+];
+
+/** Confirmación: la bienvenida, después lo del abogado, entero y en su orden, y los datos del chico después de la firma. */
 function confirmation(reg) {
   const { quote: q, payment } = reg.consent;
   const { from, to } = termCovered(q.months);
@@ -57,8 +66,9 @@ function confirmation(reg) {
   if (one) scheduled = `${chargesText(q)}. No further automatic tuition payments are scheduled.`;
   return {
     subject: `Soccer School registration confirmed - ${q.plan === 'full' ? 'Full season' : `${q.months} month${single ? '' : 's'}`}`,
-    heading: 'Your registration is confirmed.',
+    heading: "You're In! Welcome to PSLSC Soccer School",
     blocks: [
+      { text: WELCOME },
       { text: [`Your Port St. Lucie SC Soccer School registration is confirmed for ${short(from)} through ${longDate(to)}.`, [`Paid at registration: ${money(q.dueTodayCents)}`, ` - ${detail}`]] },
       { tone: 'aqua', title: `Scheduled automatic tuition payment${one ? '' : 's'}:`, rows: single || one ? [] : q.installmentDates.map((d) => [`${longDate(d)}:`, money(q.installmentCents)]), end: [scheduled] },
       { title: 'Copy of the payment authorization you accepted at registration', box: payment, end: ['This copy is for your records. No action is needed. For registration or billing questions, email {contact}.'], sign: true },
