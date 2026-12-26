@@ -86,6 +86,8 @@ a quien se dio de baja.
 ```sql
 -- Firmas del waiver
 select p->>'name' as participant, p->>'birthDate' as birth_date, w->'guardian'->>'name' as signed_by,
+       w->'guardian'->>'relationship' as relationship,
+       concat_ws(', ', p->>'address', p->>'city', p->>'state', p->>'zip') as address, p->>'phone' as phone, p->>'email' as email,
        w->>'signedAt' as signed_at, w->>'version' as version, w->>'ip' as ip
 from public.school_registrations r, lateral (select r.consent->'waiver' as w) x, jsonb_array_elements(w->'participants') as p
 where r.status in ('active', 'paid', 'past_due') order by 1;

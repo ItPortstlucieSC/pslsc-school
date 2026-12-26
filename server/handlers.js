@@ -159,6 +159,8 @@ export function handleRegistration(request, deps) {
     await rejectIfEnrolled(db, form.parent.email, form.children, today);
 
     const at = new Date(deps.now()).toISOString();
+    const { address, city, state, phone, email } = form.parent;
+    const contact = { address, city, state, zip: form.zip, phone, email };
     const reg = await db.insertRegistration({
       program: PROGRAM.id,
       parent_first_name: form.parent.firstName,
@@ -172,8 +174,8 @@ export function handleRegistration(request, deps) {
         // Una firma electrónica por chico: la casilla firma el deslinde para cada uno de los que figuran acá.
         waiver: {
           ...await legalRecord(db, 'waiver'), signedAt: at, ip, method: 'checkbox', session: `${PROGRAM.label}, ${PROGRAM.season}`,
-          guardian: { name: `${form.parent.firstName} ${form.parent.lastName}`, email: form.parent.email, phone: form.parent.phone, zip: form.zip },
-          participants: form.children.map((c) => ({ name: `${c.firstName} ${c.lastName}`, birthDate: c.birthDate, age: ageOn(c.birthDate, today) })),
+          guardian: { name: `${form.parent.firstName} ${form.parent.lastName}`, relationship: form.parent.relationship, ...contact },
+          participants: form.children.map((c) => ({ name: `${c.firstName} ${c.lastName}`, birthDate: c.birthDate, age: ageOn(c.birthDate, today), ...contact })),
         },
       },
       utm: form.utm,

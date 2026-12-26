@@ -4,11 +4,11 @@
  */
 
 import { PROGRAM, PLANS } from '../pricing.js';
-import { WAIVER_VERSION } from '../waiver.js';
+import { WAIVER_VERSION, RELATIONSHIPS, US_STATES } from '../waiver.js';
 import { TERMS_VERSION } from '../terms.js';
 
 const TOP_KEYS = new Set(['parent', 'zip', 'children', 'consent', 'utm', 'company', 'turnstileToken']);
-const PARENT_KEYS = new Set(['firstName', 'lastName', 'email', 'phone']);
+const PARENT_KEYS = new Set(['firstName', 'lastName', 'relationship', 'email', 'phone', 'address', 'city', 'state']);
 const CHILD_KEYS = new Set(['firstName', 'lastName', 'birthDate', 'gender', 'size', 'medical']);
 const CONSENT_KEYS = new Set(['parentOrGuardian', 'waiver', 'waiverVersion']);
 const CHECKOUT_KEYS = new Set(['reference', 'plan', 'quoted', 'accepted', 'months', 'termsAccepted', 'termsVersion']);
@@ -93,7 +93,14 @@ export function validateRegistration(body, { program: p = PROGRAM, today } = {})
     lastName: cleanName(parentIn.lastName, 'parent.lastName'),
     email,
     phone,
+    // Los pide el deslinde
+    relationship: parentIn.relationship,
+    address: cleanString(parentIn.address, 'parent.address', { max: 120 }),
+    city: cleanString(parentIn.city, 'parent.city', { max: 60 }),
+    state: parentIn.state,
   };
+  if (!RELATIONSHIPS.includes(parent.relationship)) fail('parent.relationship', 'Choose your relationship to the children.');
+  if (!US_STATES.includes(parent.state)) fail('parent.state', 'Choose your state.');
 
   const zip = cleanString(body.zip, 'zip', { max: 10 });
   if (!ZIP_RE.test(zip)) fail('zip', 'Enter your 5-digit ZIP code.');

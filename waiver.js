@@ -8,6 +8,11 @@
  */
 export const WAIVER_VERSION = '2026-12-23';
 
+/** Solo un "natural guardian" (padre o madre) puede firmar: es lo que dice el deslinde. */
+export const RELATIONSHIPS = Object.freeze(['Mother', 'Father', 'Adoptive parent']);
+
+export const US_STATES = Object.freeze('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
+
 // [tipo, texto, cuántos caracteres del comienzo van en negrita]
 export const WAIVER_BODY = Object.freeze([
   ["title", "PORT ST. LUCIE SC SOCCER SCHOOL"],

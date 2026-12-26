@@ -22,6 +22,8 @@ export const AC_FIELDS = [
   ['SCHOOL_BALANCE', 'Soccer School - Balance due', 'text'],
   ['SCHOOL_REFERENCE', 'Soccer School - Reference', 'text'],
   ['SCHOOL_ZIP', 'Soccer School - ZIP code', 'text'],
+  ['SCHOOL_ADDRESS', 'Soccer School - Address', 'text'],
+  ['SCHOOL_RELATIONSHIP', 'Soccer School - Relationship', 'text'],
   ...Array.from({ length: MAX_CHILD_FIELDS }, (_, i) => [
     [`SCHOOL_CHILD_${i + 1}_NAME`, `Soccer School - Child ${i + 1} name`, 'text'],
     [`SCHOOL_CHILD_${i + 1}_DOB`, `Soccer School - Child ${i + 1} date of birth`, 'date'],
@@ -50,6 +52,7 @@ export function tagFor(status) {
 
 /** Valores por personalization tag. `children` son todos los del mail, no solo los de esta inscripción. */
 export function contactFields(reg, children) {
+  const g = reg.consent?.waiver?.guardian;
   const out = {
     SCHOOL_STATUS: STATUS_LABEL[reg.status] || reg.status,
     SCHOOL_PLAN: PLAN_LABEL[reg.plan] || '',
@@ -57,6 +60,8 @@ export function contactFields(reg, children) {
     SCHOOL_BALANCE: reg.total_cents ? money(reg.total_cents - reg.paid_cents) : '',
     SCHOOL_REFERENCE: reg.id,
     SCHOOL_ZIP: reg.zip,
+    SCHOOL_ADDRESS: g ? `${g.address}, ${g.city}, ${g.state} ${g.zip}` : '',
+    SCHOOL_RELATIONSHIP: g?.relationship || '',
   };
   children.slice(0, MAX_CHILD_FIELDS).forEach((c, i) => {
     out[`SCHOOL_CHILD_${i + 1}_NAME`] = `${c.firstName} ${c.lastName}`;

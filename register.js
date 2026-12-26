@@ -5,7 +5,7 @@
 import { CONFIG } from './config.js';
 import { initAnalytics, track } from './analytics.js';
 import { readUtms } from './form.js';
-import { WAIVER_VERSION } from './waiver.js';
+import { WAIVER_VERSION, RELATIONSHIPS, US_STATES } from './waiver.js';
 import { TERMS_VERSION } from './terms.js';
 import { PROGRAM, PLANS, MAX_MONTHS, quote, isOpen, money, longDate, authorizationText } from './pricing.js';
 import { planCard } from './plans.js';
@@ -83,7 +83,7 @@ function addChild(focus = false) {
 function readForm() {
   const v = (name) => form.elements[name].value.trim();
   return {
-    parent: { firstName: v('firstName'), lastName: v('lastName'), email: v('email'), phone: v('phone') },
+    parent: { firstName: v('firstName'), lastName: v('lastName'), relationship: v('relationship'), email: v('email'), phone: v('phone'), address: v('address'), city: v('city'), state: v('state') },
     zip: v('zip'),
     children: childBlocks().map((b) => Object.fromEntries([...b.querySelectorAll('[data-name], [data-dob]')]
       .map((el) => (el.dataset.name ? [el.dataset.name, el.value.trim()] : ['birthDate', readDob(el)])))),
@@ -288,6 +288,8 @@ async function recover() {
 }
 
 $('[data-season]').textContent = `${PROGRAM.label} · ${PROGRAM.season}`;
+form.elements.relationship.append(...RELATIONSHIPS.map((r) => new Option(r, r)));
+form.elements.state.append(...US_STATES.map((s) => new Option(s, s, s === 'FL', s === 'FL')));
 addChild();
 if (!isOpen()) {
   form.replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Registration for this period is closed.' }));

@@ -23,7 +23,7 @@ const TODAY = '2026-12-23';
 const ORIGIN = 'https://soccer-school.portstluciesc.com';
 const kid = (over = {}) => ({ firstName: 'Leo', lastName: 'Pérez', birthDate: '2018-05-10', gender: 'Boy', size: 'Youth M', ...over });
 const form = (over = {}) => ({
-  parent: { firstName: 'Ana', lastName: 'Pérez', email: ' Ana.Perez@Example.com ', phone: '(772) 555-0100' },
+  parent: { firstName: 'Ana', lastName: 'Pérez', email: ' Ana.Perez@Example.com ', phone: '(772) 555-0100', relationship: 'Mother', address: '1 Main St', city: 'Port St. Lucie', state: 'FL' },
   zip: '34986-1234', children: [kid()], consent: { parentOrGuardian: true, waiver: true, waiverVersion: WAIVER_VERSION }, utm: { utm_source: 'ig' }, ...over,
 });
 
@@ -500,6 +500,12 @@ test('WhatsApp: el link sale solo cuando ya pagó', async () => {
   assert.equal((await confirm(d, p.reference)).whatsappUrl, 'https://wa.me/17725550100');
 });
 
+test('datos que pide el deslinde: relación, dirección, ciudad y estado', () => {
+  for (const over of [{ relationship: 'Uncle' }, { relationship: undefined }, { address: '' }, { city: '' }, { state: 'Florida' }]) {
+    assert.throws(() => validateRegistration(form({ parent: { ...form().parent, ...over } }), { today: TODAY }), ValidationError);
+  }
+});
+
 test('datos médicos: opcionales', () => {
   const check = (over) => validateRegistration(form(over), { today: TODAY });
   assert.equal(check({}).children[0].medical, null);
@@ -517,6 +523,9 @@ test('deslinde: hay que firmarlo para seguir, y queda constancia por cada chico'
   const f = await submit(d, form({ children: [kid(), kid({ firstName: 'Mia' })] }));
   const w = d.db.regs.get(f.reference).consent.waiver;
   assert.deepEqual(w.participants.map((x) => [x.name, x.birthDate, x.age]), [['Leo Pérez', '2018-05-10', 8], ['Mia Pérez', '2018-05-10', 8]]);
+  const contact = { address: '1 Main St', city: 'Port St. Lucie', state: 'FL', zip: '34986', phone: '7725550100', email: 'ana.perez@example.com' };
+  assert.deepEqual(w.guardian, { name: 'Ana Pérez', relationship: 'Mother', ...contact });
+  for (const x of w.participants) assert.deepEqual({ ...x, ...contact }, x);   // todo lo que pide el documento, por chico
   assert.deepEqual([w.version, w.ip, w.guardian.name], [WAIVER_VERSION, '1.2.3.4', 'Ana Pérez']);
   assert.equal(d.db.settings.get(w.textKey), LEGAL.waiver.text);              // queda el texto exacto que se firmó
   assert.match(LEGAL.waiver.text, /EVEN IF EBENEZER SPORTS ACADEMY LLC.*USES REASONABLE CARE/);
@@ -690,6 +699,8 @@ test('ActiveCampaign: un contacto por mail, campos por etiqueta, nota y tag al f
   assert.equal(calls.find((c) => c.path === 'tags').body.tag.tag, 'TEST - Soccer School 2027 - Enrolled');
   assert.equal(calls.at(-1).path, 'contactTags');
   assert.equal(contactFields(reg, kids).SCHOOL_BALANCE, '$170');
+  const signed = { ...reg, consent: { waiver: { guardian: { relationship: 'Mother', address: '1 Main St', city: 'Stuart', state: 'FL', zip: '34994' } } } };
+  assert.equal(contactFields(signed, kids).SCHOOL_ADDRESS, '1 Main St, Stuart, FL 34994');
   const sent = JSON.stringify(calls);
   assert.ok(!sent.includes('Asthma'));                                     // lo médico no sale de Supabase
 });
