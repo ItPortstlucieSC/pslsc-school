@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Register — PSLSC Soccer School</title>
+  <meta name="description" content="Register your child for the PSLSC Soccer School.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#FF0048">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="preload" href="/assets/fonts/Druk-Heavy.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/school.css">
+  <link rel="stylesheet" href="/register.css">
+  <script type="module" src="/register.js"></script>
+</head>
+<body class="flow">
+  <header class="clubbar">
+    <a class="wrap" href="/">
+      <img src="/assets/crest-aqua-120.webp" width="120" height="128" alt="">
+      <div>
+        <p class="clubbar__name d">Port St. Lucie SC</p>
+        <p class="clubbar__city">Port St. Lucie, Florida</p>
+      </div>
+      <!-- COPY: revisar -->
+      <p class="clubbar__tag">Official<br>Soccer School</p>
+    </a>
+  </header>
+
+  <main class="flow__main">
+    <div class="wrap">
+      <h1 class="flow__title d">Register</h1>
+      <p class="flow__season" data-season></p>
+      <p class="notice" data-recover hidden></p>
+
+      <!-- Paso 1: datos. Al continuar se guardan y van a ActiveCampaign. -->
+      <form class="card" data-step="details" novalidate>
+        <p class="step">Step 1 of 2</p>
+        <h2 class="form__title d">Your details</h2>
+
+        <fieldset class="group">
+          <legend class="d">Parent or guardian</legend>
+          <div class="cols">
+            <div class="field"><label for="firstName">First name</label><input class="input" id="firstName" name="firstName" autocomplete="given-name" maxlength="60"></div>
+            <div class="field"><label for="lastName">Last name</label><input class="input" id="lastName" name="lastName" autocomplete="family-name" maxlength="60"></div>
+            <div class="field"><label for="email">Email</label><input class="input" id="email" name="email" type="email" autocomplete="email" maxlength="254"></div>
+            <div class="field"><label for="phone">Phone</label><input class="input" id="phone" name="phone" type="tel" autocomplete="tel" maxlength="25"></div>
+            <div class="field"><label for="zip">ZIP code</label><input class="input" id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="10"></div>
+          </div>
+        </fieldset>
+
+        <div data-children></div>
+        <button class="link" type="button" data-add-child>+ Add another child</button>
+
+        <label class="check"><input type="checkbox" name="guardian"><span>I’m the parent or legal guardian of the children listed, and I agree to be contacted about this registration.</span></label>
+        <label class="check"><input type="checkbox" name="release"><span data-release></span></label>
+        <div class="hp" aria-hidden="true"><label for="company">Company</label><input id="company" name="company" tabindex="-1" autocomplete="off"></div>
+
+        <p class="msg" data-form-msg role="alert"></p>
+        <button class="btn flow__btn" type="submit" data-continue>Continue to payment</button>
+      </form>
+
+      <!-- Paso 2: cómo paga. El pago se abre encima, sin salir de la página. -->
+      <section class="card" data-step="payment" aria-labelledby="pay-title" hidden>
+        <p class="step">Step 2 of 2</p>
+        <h2 class="form__title d" id="pay-title" tabindex="-1">Payment</h2>
+        <div class="summary">
+          <p data-summary></p>
+          <button class="link" type="button" data-edit>Edit details</button>
+        </div>
+        <fieldset class="plans" data-plans><legend class="visually-hidden">How do you want to pay?</legend></fieldset>
+        <fieldset class="months" data-months hidden><legend>How many months?</legend></fieldset>
+        <label class="check"><input type="checkbox" data-accept><span data-terms></span></label>
+        <p class="msg" data-pay-msg role="status" aria-live="polite"></p>
+        <div class="paypal" data-paypal></div>
+        <p class="legal">PayPal opens in a secure window on top of this page. You can pay with your PayPal account or with a card.</p>
+      </section>
+    </div>
+  </main>
+
+  <template data-child-template>
+    <fieldset class="group" data-child>
+      <legend class="d" data-child-title></legend>
+      <button class="link group__remove" type="button" data-remove>Remove</button>
+      <div class="cols">
+        <div class="field"><label>First name</label><input class="input" data-name="firstName" maxlength="60" autocomplete="off"></div>
+        <div class="field"><label>Last name</label><input class="input" data-name="lastName" maxlength="60" autocomplete="off"></div>
+        <div class="field"><label>Date of birth</label>
+          <div class="dob" data-dob role="group" aria-label="Date of birth">
+            <select class="input" data-part="month" aria-label="Month"><option value="">Month</option></select>
+            <select class="input" data-part="day" aria-label="Day"><option value="">Day</option></select>
+            <select class="input" data-part="year" aria-label="Year"><option value="">Year</option></select>
+          </div>
+        </div>
+        <div class="field"><label>Gender</label><select class="input" data-name="gender"><option value="">Choose one</option></select></div>
+        <div class="field"><label>Clothing size</label><select class="input" data-name="size"><option value="">Choose a size</option></select></div>
+        <div class="field field--full"><label>Medical conditions or allergies (optional)</label><textarea class="input" data-name="medical" rows="2" maxlength="500" autocomplete="off"></textarea></div>
+      </div>
+    </fieldset>
+  </template>
+</body>
+</html>

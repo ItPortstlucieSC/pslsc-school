@@ -1,0 +1,35 @@
+/** Pixel de Meta y GA4 (opcional: solo si hay IDs en config.js). Lo usan la landing, el formulario y la confirmación. */
+
+function loadScript(src) {
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = src;
+  document.head.append(script);
+}
+
+export function initAnalytics({ metaPixelId, ga4Id }) {
+  if (metaPixelId && !window.fbq) {
+    const fbq = function () {
+      if (fbq.callMethod) fbq.callMethod.apply(fbq, arguments); else fbq.queue.push(arguments);
+    };
+    Object.assign(fbq, { push: fbq, loaded: true, version: '2.0', queue: [] });
+    window.fbq = window._fbq = fbq;
+    loadScript('https://connect.facebook.net/en_US/fbevents.js');
+    window.fbq('init', metaPixelId);
+    window.fbq('track', 'PageView');
+  }
+  if (ga4Id && !window.gtag) {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { window.dataLayer.push(arguments); };
+    loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4Id)}`);
+    window.gtag('js', new Date());
+    window.gtag('config', ga4Id);
+  }
+}
+
+/** Evento de compra/intención en Meta y GA4. `id` evita contarlo dos veces. */
+export function track(metaEvent, gaEvent, { cents, currency = 'USD', name, id }) {
+  const value = cents / 100;
+  window.fbq?.('track', metaEvent, { content_name: name, currency, value }, id ? { eventID: id } : undefined);
+  window.gtag?.('event', gaEvent, { currency, value, transaction_id: id, items: [{ item_name: name }] });
+}

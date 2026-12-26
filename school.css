@@ -1,4 +1,4 @@
-/* PSLSC Soccer School — landing v1 (/school). Mobile-first; un breakpoint a 960px. */
+/* PSLSC Soccer School — landing (/school). Mobile-first; un breakpoint a 960px. */
 
 @font-face {
   font-family: 'Druk';
@@ -282,8 +282,132 @@ a { color: inherit; }
 .faq summary::after { content: '+'; flex: none; font-family: var(--font-display); font-size: 28px; line-height: 1; transition: transform .2s ease; }
 .faq details[open]:not(.is-closing) summary::after { transform: rotate(45deg); }
 .faq details p { padding-bottom: 18px; max-width: 60ch; color: #444; }
+.faq details ul { margin: -6px 0 0; padding: 0 0 18px 20px; max-width: 60ch; color: #444; }
+.faq details li + li { margin-top: 6px; }
+.faq details a { color: var(--ink); font-weight: 700; text-underline-offset: 3px; }
 
 .closing__title { color: var(--aqua); font-size: clamp(44px, 11.5vw, 96px); margin-bottom: 26px; }
+
+/* ---------- Inscripción: planes de pago → Vivenu ---------- */
+.plans { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
+.plan { position: relative; display: block; cursor: pointer; }
+.plan input { position: absolute; opacity: 0; pointer-events: none; }
+.plan__body {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px 13px 48px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+/* Radio propio a la izquierda */
+.plan__body::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: 17px;
+  width: 20px;
+  height: 20px;
+  border: 2px solid #9a9a9a;
+  border-radius: 50%;
+  background: #fff;
+}
+.plan input:checked + .plan__body { border-color: var(--ink); background: #f6fffd; }
+.plan input:checked + .plan__body::before { border-color: var(--ink); box-shadow: inset 0 0 0 4px #fff; background: var(--ink); }
+.plan input:focus-visible + .plan__body { outline: 3px solid var(--red); outline-offset: 2px; }
+.plan__top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.plan__name { font-size: 26px; }
+.plan__save {
+  padding: 4px 9px 3px;
+  border-radius: 999px;
+  background: var(--aqua);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.plan__detail { font-size: 14px; color: var(--muted); }
+.plan__price { font-family: var(--font-display); font-weight: 800; font-size: 30px; line-height: 1; margin-top: 4px; }
+.plan__price small { font-size: .55em; margin-left: 2px; }
+.plan__price--soon { font-family: var(--font-body); font-size: 14px; font-weight: 700; color: var(--ink); }
+.plans--single .plan { cursor: default; }
+.plans--single .plan__body { padding-left: 16px; border-color: var(--ink); background: #f6fffd; }
+.plans--single .plan__body::before { display: none; }
+.reg__btn { width: 100%; margin-top: 18px; }
+.reg__btn.is-disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------- Comparativa: rec / Soccer School / travel ---------- */
+/* Nuestra columna: cabecera roja con el logo y la esquina redondeada del manual, y cuerpo ink que baja hasta fundirse con
+   la franja "More than rec". Rec y travel quedan en segundo plano. Entra entera en el teléfono (sin scroll lateral). */
+.section.compare-sec { padding-bottom: 0; }
+.compare { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12.5px; line-height: 1.25; }
+.compare th, .compare td { height: 62px; padding: 8px 3px; text-align: center; vertical-align: middle; border-bottom: 2px solid var(--ink); }
+.compare tr > :first-child { width: 28%; }
+.compare tr > .is-us { width: 31%; }
+.compare thead tr > * { height: auto; padding-bottom: 14px; vertical-align: bottom; }
+.compare thead th, .compare tbody th {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 17px;
+  line-height: .95;
+  text-transform: uppercase;
+}
+.compare tbody th { padding-left: 0; text-align: left; }
+.compare tbody td { color: var(--muted); }
+.compare tbody .is-us small { display: block; margin-top: 5px; color: #fff; font-size: 12.5px; }
+.compare tbody tr:last-child > * { border-bottom: 0; }
+.compare .is-us { background: var(--ink); color: var(--aqua); border-bottom-color: rgba(255, 255, 255, .18); }
+.compare thead .is-us { padding: 16px 8px 14px; border-bottom: 0; border-radius: 0 32px 0 0; background: var(--red); }
+.compare thead .is-us img { width: 100%; max-width: 230px; margin: 0 auto; }
+.compare tbody .is-us strong { font-family: var(--font-display); font-weight: 800; font-size: 20px; line-height: .95; text-transform: uppercase; }
+.compare tbody tr:last-child > * { height: 78px; }
+.yes, .no { display: inline-block; width: 24px; height: 24px; vertical-align: middle; background: center / contain no-repeat; }
+.yes { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5.5 5.5L20 6.5' fill='none' stroke='%231C1C1C' stroke-width='3.4'/%3E%3C/svg%3E"); }
+.no { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' fill='none' stroke='%23767676' stroke-width='2.4'/%3E%3C/svg%3E"); }
+.is-us .yes { width: 32px; height: 32px; border-radius: 50%; background-color: var(--aqua); background-size: 20px; }
+
+/* ---------- Remate "More than rec" (franja de lado a lado) ---------- */
+.claim { position: relative; margin-top: -2px; padding: 56px 0 48px; }
+.claim__title { color: var(--aqua); font-size: clamp(40px, 12vw, 80px); line-height: .92; }
+.claim__line { display: block; }
+.claim__sub { margin-top: 18px; font-size: 18px; font-weight: 700; }
+
+/* ---------- Video de fondo ---------- */
+.film { --wave-h: 44px; position: relative; margin-top: -2px; overflow: hidden; padding: 4px 0; background: var(--ink); } /* 4px: el video no asoma por los bordes de las ondas */
+.film__video { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
+.film__wave { position: absolute; left: 0; width: 100%; height: var(--wave-h); }
+.film__wave--top { top: -1px; fill: var(--ink); }
+.film__wave--bottom { bottom: 0; fill: var(--ink); transform: scaleY(-1); }
+.film__toggle {
+  position: absolute;
+  right: var(--gutter);
+  bottom: calc(var(--wave-h) + 10px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  opacity: .75;
+  cursor: pointer;
+}
+.film__toggle:hover, .film__toggle:focus-visible { opacity: 1; }
+.film__toggle::before { content: ''; width: 12px; height: 14px; border: solid currentColor; border-width: 0 4px; }
+.film__toggle[data-state="paused"]::before { width: 0; height: 0; border-color: transparent transparent transparent currentColor; border-width: 8px 0 8px 14px; }
+
+/* ---------- Dónde entrenamos ---------- */
+.where__name { font-size: clamp(48px, 13vw, 96px); color: #fff; }
+.where__addr { font-size: 18px; margin-top: 10px; color: #ddd; max-width: 36ch; }
+.where__btn { margin-top: 22px; font-size: 20px; }
+.film + .section { position: relative; margin-top: -2px; }
+.where__map { position: relative; margin-top: 28px; border-radius: 0 40px 0 0; overflow: hidden; aspect-ratio: 4 / 3; background: #262626; }
+.where__pitch { width: 100%; height: 100%; }
+.where__lines { fill: none; stroke: var(--aqua); stroke-width: 3; opacity: .38; }
+.where__pin { fill: var(--red); }
+.where__map iframe { display: block; width: 100%; height: 100%; border: 0; }
 
 /* ---------- Footer ---------- */
 .footer { background: var(--ink); color: #b5b5b5; padding: 32px 0; font-size: 14px; }
@@ -307,89 +431,14 @@ a { color: inherit; }
 .social a:hover { border-color: var(--aqua); color: var(--aqua); }
 .social svg { width: 16px; height: 16px; }
 
-/* ---------- Intro: video del club como pantalla de carga (lo maneja school.js; ver el <head>) ---------- */
-.intro {
-  /* Apaisado: el video cubre la pantalla. Vertical: elipse (ver más abajo). */
-  --stage-w: max(100vw, 177.78vh);
-  --stage-h: calc(var(--stage-w) * .5625);
-  --p: 0; /* avance del loader, de 0 a 1 (lo pone school.js) */
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  overflow: hidden;
-  background: #FF0052; /* el rojo de las placas del video tal como lo pinta Chrome (no es --red) */
-  transition: opacity .9s ease;
-}
-@supports (height: 100dvh) { .intro { --stage-w: max(100vw, 177.78dvh); } }
-@media (max-aspect-ratio: 1/1) {
-  /* Vertical: el video va adentro de una elipse con la proporción del logo de la school (2,1:1), más ancha que la
-     pantalla, que sobresale por los costados. Se ve el 48% central del ancho y el 85% del alto del cuadro, donde
-     cae todo el texto del video. El loader queda pegado al borde de arriba. */
-  .intro { --stage-w: 210vw; --stage-h: calc(210vw / 2.1); }
-  .intro__stage { border-radius: 50%; overflow: hidden; clip-path: ellipse(50% 50%); isolation: isolate; }
-  .intro .intro__loader { top: 0; } /* pisa el top calculado de más abajo */
-}
-.intro-on { overflow: hidden; }
-.intro-on .intro, .intro.is-leaving { display: block; }
-.intro.is-leaving { opacity: 0; pointer-events: none; }
-/* La landing espera abajo y sube mientras el video se desvanece */
-body > :not(.intro) { transition: opacity .9s ease, transform .9s cubic-bezier(.2, .7, .2, 1); }
-.intro-on body > :not(.intro) { opacity: 0; transform: translateY(56px); }
-.intro__stage {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: var(--stage-w);
-  height: var(--stage-h);
-  transform: translate(-50%, -50%);
-}
-.intro__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.intro__loader {
-  position: absolute;
-  left: 0;
-  right: 0;
-  /* Pegado al borde de arriba del video; si el video se sale por arriba (pantallas muy anchas), al de la pantalla */
-  top: max(0px, calc(50% - var(--stage-h) / 2));
-}
-.intro__bar {
-  display: block;
-  height: 4px;
-  background: var(--aqua);
-  box-shadow: 0 1px 8px rgba(0, 0, 0, .3);
-  transform: scaleX(var(--p));
-  transform-origin: left;
-}
-.intro__track { position: absolute; top: 14px; left: var(--gutter); right: var(--gutter); }
-.intro__label {
-  position: absolute;
-  top: 0;
-  /* Acompaña la punta de la línea sin salirse: al 0% arranca en el borde izquierdo, al 100% termina en el derecho */
-  left: calc(var(--p) * 100%);
-  transform: translateX(calc(var(--p) * -100%));
-  padding: 9px 16px 6px;
-  border-radius: 999px;
-  background: rgba(28, 28, 28, .55);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  color: var(--aqua);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 22px;
-  line-height: 1;
-  letter-spacing: .02em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
 /* ---------- Movimiento (lo activa school.js; sin JS o con reduced motion se ve todo quieto) ---------- */
 /* Todo entra subiendo con `rise`, escalonado: --i es el índice (palabra o ítem), --step el paso y --d el arranque.
    Se anima `translate` y no `transform`, para no pisar el hover de las tarjetas. */
 @keyframes rise { from { opacity: 0; translate: 0 var(--rise, 24px); } }
 .w { display: inline-block; --rise: .5em; }
-.reveal-on [data-reveal]:not(.is-in) :is(.w, .pillar, .cat, .reasons li, .faq details, .btn),
+.reveal-on [data-reveal]:not(.is-in) :is(.w, .pillar, .cat, .reasons li, .faq details, .btn, .claim__sub),
 .reveal-on:not(.page-in) .hero :is(.w, .hero__lead) { opacity: 0; }
-.reveal-on [data-reveal].is-in :is(.w, .pillar, .cat, .reasons li, .faq details, .btn),
+.reveal-on [data-reveal].is-in :is(.w, .pillar, .cat, .reasons li, .faq details, .btn, .claim__sub),
 .reveal-on.page-in .hero :is(.w, .hero__lead) {
   animation: rise .7s cubic-bezier(.2, .7, .2, 1) both;
   animation-delay: calc(var(--d, 0ms) + var(--i, 0) * var(--step, 70ms));
@@ -398,13 +447,16 @@ body > :not(.intro) { transition: opacity .9s ease, transform .9s cubic-bezier(.
 :is(.pillars, .cats, .reasons, .faq) > :nth-child(3) { --i: 2; }
 :is(.pillars, .cats, .reasons, .faq) > :nth-child(4) { --i: 3; }
 :is(.pillars, .cats, .reasons, .faq) > :nth-child(5) { --i: 4; }
+.faq > :nth-child(n+6) { --i: 5; }
 :is(.pillar, .cat, .reasons li, .faq details) { --step: 90ms; --d: 180ms; } /* después de las palabras del título */
 .pillar { --d: 0ms; }
+.claim__line:nth-child(2) { --d: 210ms; }
+.claim__sub { --d: 520ms; }
 .section--red .btn { --i: 4; } /* después de las 4 palabras del cierre */
-/* Hero: arranca cuando el intro ya se está yendo (la página sube en .9 s) */
-.hero__title { --d: 250ms; }
-.hero__lpe { --d: 530ms; }
-.hero__lead { --d: 760ms; }
+/* Hero: entra apenas carga la página */
+.hero__title { --d: 0ms; }
+.hero__lpe { --d: 280ms; }
+.hero__lead { --d: 500ms; }
 
 /* Microinteracciones */
 @keyframes pop { 50% { transform: scale(1.14); } }
@@ -459,7 +511,24 @@ body > :not(.intro) { transition: opacity .9s ease, transform .9s cubic-bezier(.
   .split { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: start; }
   .reasons li { font-size: 20px; padding: 16px 0; }
   .footer .wrap { justify-content: space-between; }
-  .intro__bar { height: 6px; }
-  .intro__track { top: 20px; }
-  .intro__label { font-size: 28px; padding: 11px 20px 8px; }
+  .compare { font-size: 17px; }
+  .compare th, .compare td { height: 72px; padding: 10px 16px; }
+  .compare tr > :first-child { width: 31%; }
+  .compare tr > .is-us { width: 27%; }
+  .compare thead th { font-size: 32px; }
+  .compare thead tr > * { padding-bottom: 20px; }
+  .compare thead .is-us { padding: 28px 24px 22px; border-radius: 0 56px 0 0; }
+  .compare tbody th { padding-left: 0; font-size: 26px; }
+  .compare tbody .is-us strong { font-size: 30px; }
+  .compare tbody .is-us small { margin-top: 6px; font-size: 16px; }
+  .compare tbody tr:last-child > * { height: 96px; }
+  .yes, .no { width: 28px; height: 28px; }
+  .is-us .yes { width: 40px; height: 40px; background-size: 24px; }
+  .claim { padding: 84px 0 72px; }
+  .claim__title { font-size: clamp(76px, 6.6vw, 92px); }
+  .claim__sub { margin-top: 22px; font-size: 22px; }
+  .film { --wave-h: 80px; }
+  .film__video { aspect-ratio: auto; height: min(56.25vw, 88vh); }
+  .where__map { margin-top: 0; aspect-ratio: 16 / 11; border-radius: 0 72px 0 0; }
+  .plan__name { font-size: 28px; }
 }
