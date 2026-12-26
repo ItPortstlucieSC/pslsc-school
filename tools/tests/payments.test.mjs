@@ -51,7 +51,7 @@ function fakeDb(clock) {
     async listAbandoned(iso) { return list((r) => r.status === 'pending' && !r.paypal_order_id && !r.paypal_subscription_id && r.created_at < iso); },
     async listUnsynced() { return list((r) => !['expired', 'failed'].includes(r.status) && r.ac_synced_status !== r.status); },
     async listJerseyOwners(email) { return list((r) => r.parent_email === email && ['active', 'paid', 'past_due', 'cancelled'].includes(r.status)).flatMap((r) => r.children.filter((c) => c.jersey)); },
-    async listAutopay() { return list((r) => ['active', 'paid', 'past_due'].includes(r.status) && r.installment_count > 0); },
+    async listUnconfirmed() { return list((r) => ['active', 'paid', 'past_due'].includes(r.status)); },
     async countProgramChildren() { return list((r) => r.plan === 'full' && ['active', 'paid', 'past_due'].includes(r.status)).reduce((n, r) => n + r.children.length, 0); },
     async setSynced(id, s) { patch(regs.get(id), { ac_synced_status: s }); },
     async touch(id) { patch(regs.get(id), {}); },
@@ -547,7 +547,7 @@ test('términos y autorización: son dos aceptaciones, y sin alguna no se paga',
   assert.equal(payment, authorizationText(quote('month', 1, TODAY, { months: 2 })));
 });
 
-test('correo de autorización: sale una vez, solo con cobros automáticos y con el texto aceptado', async () => {
+test('correo de confirmación: le llega una vez a todo el que paga, con el texto aceptado', async () => {
   const sent = [];
   const mailer = { fail: false, async sendAuthorization(reg) { if (this.fail) throw new Error('caído'); sent.push(reg); return 'mail-1'; } };
   const d = setup({ mailer });
@@ -556,7 +556,11 @@ test('correo de autorización: sale una vez, solo con cobros automáticos y con 
     d.paypal.orders.get(p.paypalId).status = 'APPROVED';
     assert.equal((await confirm(d, p.reference)).state, 'enrolled');
   }
-  assert.equal(sent.length, 0);
+  const [full, one] = sent.splice(0).map((r) => authorizationEmail(r));
+  assert.equal(full.subject, 'Soccer School registration confirmed - Full season');
+  assert.match(full.text, /January 11 through May 10, 2027[\s\S]*\$401.92 - \$399 for the full season, including one required training jersey, and \$2.92 in sales tax on the jersey\.[\s\S]*None\. This was a one-time payment\.[\s\S]*I authorize Ebenezer/);
+  assert.equal(one.subject, 'Soccer School registration confirmed - 1 month');
+  assert.match(one.text, /January 11 through February 10, 2027[\s\S]*\$177.91 - \$130 for 1 month of tuition, \$44.99 for one required training jersey[\s\S]*None\. This was a one-time payment\./);
   const p = await start(d, 3);
   assert.equal(sent.length, 0);                                             // todavía no pagó
   mailer.fail = true;

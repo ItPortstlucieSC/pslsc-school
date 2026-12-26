@@ -101,7 +101,7 @@ async function ownsJersey(db, email, children) {
   return children.map((c) => owners.has(childKey(c)));
 }
 
-/** Avisa el estado actual: ActiveCampaign y, si hay cobros automáticos, el correo con la autorización. Nunca lanza: lo que falla lo reintenta el cron. */
+/** Avisa el estado actual: ActiveCampaign y, si ya pagó, el correo de confirmación. Nunca lanza: lo que falla lo reintenta el cron. */
 function notify(registrationId, deps) {
   const run = Promise.all([deps.activeCampaign && runSync(registrationId, deps), deps.mailer && sendAuthorization(registrationId, deps)]);
   // En Vercel sigue corriendo después de responder: el padre no espera.
@@ -124,11 +124,11 @@ async function runSync(registrationId, { db, activeCampaign }) {
 
 const authorizationKey = (id) => `authorization_email:${id}`;
 
-/** Copia de la autorización de cobros (obligatoria): una sola vez, cuando ya pagó el primer mes. */
+/** Confirmación con la copia de la autorización de pago: una sola vez, cuando ya pagó. */
 async function sendAuthorization(registrationId, { db, mailer }) {
   try {
     const reg = await db.getById(registrationId);
-    if (!reg || !ENROLLED.includes(reg.status) || !(reg.installment_count > 0) || !reg.consent?.quote) return false;
+    if (!reg || !ENROLLED.includes(reg.status) || !reg.consent?.payment || !reg.consent.quote?.months) return false;
     if (await db.getSetting(authorizationKey(reg.id))) return false;
     await db.initSetting(authorizationKey(reg.id), await mailer.sendAuthorization(reg));
     return true;
@@ -505,9 +505,9 @@ export async function handleReconcile(request, deps) {
         log.error('reconcile_item_failed', { registrationId: reg.id, ...errInfo(err) });
       }
     }
-    // El correo con la autorización no puede faltar: se revisan todas las inscripciones con cobros automáticos.
+    // El correo de confirmación no puede faltar: se revisan todas las inscripciones pagas.
     if (deps.mailer) {
-      for (const reg of await db.listAutopay()) if (await sendAuthorization(reg.id, deps)) summary.emails += 1;
+      for (const reg of await db.listUnconfirmed()) if (await sendAuthorization(reg.id, deps)) summary.emails += 1;
     }
     for (const reg of await db.listAbandoned(new Date(nowMs - 48 * HOUR).toISOString())) await expire(reg, 'form_only');
     if (deps.activeCampaign) {

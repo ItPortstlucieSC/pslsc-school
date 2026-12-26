@@ -1,7 +1,8 @@
 /**
- * Correo de confirmación con la copia de la autorización de cobros (Regulación E). Va por Resend y no por ActiveCampaign:
- * es un aviso obligatorio, tiene que llegar aunque el padre se haya dado de baja de los mails del club.
- * Solo para 2, 3 o 4 meses. Texto del abogado: no cambiarlo. Los montos y fechas salen de lo que aceptó cada padre.
+ * Correo de confirmación con la copia de la autorización de pago. Lo recibe todo el que paga, con el mismo diseño.
+ * Va por Resend y no por ActiveCampaign: con cobros automáticos es un aviso obligatorio (Regulación E) y tiene que llegar
+ * aunque el padre se haya dado de baja de los mails del club. Los montos y fechas salen de lo que aceptó cada padre.
+ * El texto de 2, 3 y 4 meses es del abogado: no cambiarlo. El de un solo pago (temporada completa o 1 mes) sigue el mismo modelo.
  * El diseño copia el de los mails del club en ActiveCampaign (encabezado y pie negros, escudo aqua, títulos con serif).
  */
 import { PROGRAM, money, longDate, chargesText, termCovered } from '../pricing.js';
@@ -26,17 +27,20 @@ function content(reg) {
   const tuition = q.dueTodayCents - q.jerseyCents - q.taxCents;
   const jersey = q.jerseys === 1 ? 'one required training jersey' : `${q.jerseys} required training jerseys`;
   const one = q.installmentDates.length === 1;
+  const single = !q.installmentDates.length;
+  const tax = `${money(q.taxCents)} in sales tax on the jersey${q.jerseys > 1 ? 's' : ''}`;
+  const firstMonth = `${money(tuition)} for ${single ? '1 month of' : 'first-month'} tuition`;
   return {
-    subject: `Soccer School registration confirmed - ${q.months} months`,
+    subject: `Soccer School registration confirmed - ${q.plan === 'full' ? 'Full season' : `${q.months} month${single ? '' : 's'}`}`,
     hi: `Hi ${reg.parent_first_name},`,
     confirmed: `Your Port St. Lucie SC Soccer School registration is confirmed for ${longDate(from).replace(/, \d{4}$/, '')} through ${longDate(to)}.`,
     paid: `Paid at registration: ${money(q.dueTodayCents)}`,
-    paidDetail: q.jerseys
-      ? `${money(tuition)} for first-month tuition, ${money(q.jerseyCents)} for ${jersey}, and ${money(q.taxCents)} in sales tax on the jersey${q.jerseys > 1 ? 's' : ''}.`
-      : `${money(tuition)} for first-month tuition.`,
+    paidDetail: q.plan === 'full'
+      ? `${money(tuition)} for the full season, including ${jersey}, and ${tax}.`
+      : q.jerseys ? `${firstMonth}, ${money(q.jerseyCents)} for ${jersey}, and ${tax}.` : `${firstMonth}.`,
     scheduled: `Scheduled automatic tuition payment${one ? '' : 's'}:`,
-    charges: one ? null : q.installmentDates.map((d) => [`${longDate(d)}:`, money(q.installmentCents)]),
-    scheduledEnd: one
+    charges: one || single ? null : q.installmentDates.map((d) => [`${longDate(d)}:`, money(q.installmentCents)]),
+    scheduledEnd: single ? 'None. This was a one-time payment.' : one
       ? `${chargesText(q)}. No further automatic tuition payments are scheduled.`
       : `No further automatic tuition payments are scheduled after ${longDate(q.installmentDates.at(-1)).replace(/, \d{4}$/, '')}.`,
     copyTitle: 'Copy of the payment authorization you accepted at registration',

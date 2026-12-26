@@ -80,9 +80,10 @@ Son del abogado y van tal cual. Si manda otra versión: cambiar el texto y la ve
 El servidor no crea el pago si falta alguna. En `consent` quedan versión, fecha, IP y el texto de la autorización; el texto
 exacto de cada versión queda en `school_settings`. El aviso en mayúsculas del waiver no se puede achicar (Florida 744.301).
 
-**Correo con la copia de la autorización** (Regulación E): lo manda el servidor por Resend (`server/mailer.js`) al que elige 2, 3
-o 4 meses, una sola vez, cuando ya pagó el primero. Si falla, lo reintenta el cron. No va por ActiveCampaign, que no le escribe
-a quien se dio de baja.
+**Correo de confirmación, con la copia de la autorización**: lo manda el servidor por Resend (`server/mailer.js`) a todo el que
+paga, una sola vez. Para 2, 3 o 4 meses es obligatorio (Regulación E). Si falla, lo reintenta el cron. No va por ActiveCampaign,
+que no le escribe a quien se dio de baja. Ver todas las variantes en un mail propio:
+`node --env-file=.env.local tools/email-samples.mjs mi@mail.com`
 ```sql
 -- Firmas del waiver
 select p->>'name' as participant, p->>'birthDate' as birth_date, w->'guardian'->>'name' as signed_by,
@@ -92,9 +93,9 @@ select p->>'name' as participant, p->>'birthDate' as birth_date, w->'guardian'->
 from public.school_registrations r, lateral (select r.consent->'waiver' as w) x, jsonb_array_elements(w->'participants') as p
 where r.status in ('active', 'paid', 'past_due') order by 1;
 
--- Con cobros automáticos y SIN el correo de autorización (tiene que dar vacío)
+-- Pagaron y NO les salió el correo de confirmación (tiene que dar vacío)
 select r.id, r.parent_email, r.created_at from public.school_registrations r
-where r.status in ('active', 'paid', 'past_due') and r.installment_count > 0
+where r.status in ('active', 'paid', 'past_due')
   and not exists (select 1 from public.school_settings s where s.key = 'authorization_email:' || r.id);
 ```
 

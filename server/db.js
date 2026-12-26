@@ -85,9 +85,14 @@ export function createDb({ url, serviceKey, fetchImpl = fetch }) {
       return rest('GET', `${TABLE}?parent_email=eq.${enc(email)}&status=in.(active,paid,past_due)&select=*&order=created_at.asc&limit=20`);
     },
 
-    /** Inscripciones pagas con cobros automáticos (para verificar que salió el correo con la autorización). */
-    listAutopay() {
-      return rest('GET', `${TABLE}?status=in.(active,paid,past_due)&installment_count=gt.0&order=created_at.desc&limit=500&select=id`);
+    /** Inscripciones pagas a las que todavía no les salió el correo de confirmación. */
+    async listUnconfirmed() {
+      const [paid, sent] = await Promise.all([
+        rest('GET', `${TABLE}?status=in.(active,paid,past_due)&order=created_at.desc&limit=500&select=id`),
+        rest('GET', 'school_settings?key=like.authorization_email:*&select=key&limit=5000'),
+      ]);
+      const done = new Set(sent.map((s) => s.key));
+      return paid.filter((r) => !done.has(`authorization_email:${r.id}`));
     },
 
     /** Chicos de un mail que ya recibieron la camiseta, aunque después hayan cancelado. */

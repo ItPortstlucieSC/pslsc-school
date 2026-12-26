@@ -480,6 +480,10 @@ a { color: inherit; }
 
 /* Teléfonos muy angostos: los chips pasan a dos filas para no bajar de 24px */
 @media (max-width: 359px) {
+  .compare { font-size: 11px; }
+  .compare th, .compare td { padding-inline: 1px; }
+  .compare tr > .is-us { width: 28%; }
+  .compare tbody .is-us strong { font-size: 17px; }
   .chips { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .clubbar__tag { display: none; }
 }
