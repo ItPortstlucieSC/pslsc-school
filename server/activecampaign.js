@@ -8,7 +8,7 @@
  *   nunca dispara el mail real.
  * - Nunca frena un pago: si AC falla, la inscripción queda marcada sin sincronizar y el cron la reintenta.
  */
-import { money } from '../pricing.js';
+import { money, floridaDate } from '../pricing.js';
 
 const TIMEOUT_MS = 6000;
 const MAX_CHILD_FIELDS = 5;
@@ -24,6 +24,8 @@ export const AC_FIELDS = [
   ['SCHOOL_ZIP', 'Soccer School - ZIP code', 'text'],
   ['SCHOOL_ADDRESS', 'Soccer School - Address', 'text'],
   ['SCHOOL_RELATIONSHIP', 'Soccer School - Relationship', 'text'],
+  ['SCHOOL_WAIVER', 'Soccer School - Waiver signed', 'text'],
+  ['SCHOOL_TERMS', 'Soccer School - Terms and payment accepted', 'text'],
   ...Array.from({ length: MAX_CHILD_FIELDS }, (_, i) => [
     [`SCHOOL_CHILD_${i + 1}_NAME`, `Soccer School - Child ${i + 1} name`, 'text'],
     [`SCHOOL_CHILD_${i + 1}_DOB`, `Soccer School - Child ${i + 1} date of birth`, 'date'],
@@ -42,7 +44,19 @@ const STATUS_LABEL = {
   refunded: 'Refunded',
   reversed: 'Payment reversed',
 };
-const PLAN_LABEL = { full: 'Full season', month: 'Monthly' };
+
+/** 'Full season' | 'Monthly, 3 months' */
+function planLabel(reg) {
+  if (!reg.plan) return '';
+  if (reg.plan === 'full') return 'Full season';
+  return `Monthly, ${reg.installment_count ? `${reg.installment_count + 1} months` : '1 month'}`;
+}
+
+/** '2018-05-10' -> '05/10/2018' (mes/día/año). */
+const usDate = (iso) => iso.replace(/^(\d+)-(\d+)-(\d+)$/, '$2/$3/$1');
+
+/** Constancia de lo aceptado: fecha (de Florida) y versión del texto. */
+const accepted = (at, version) => (at ? `${usDate(floridaDate(Date.parse(at)))}, version ${version}` : '');
 
 function tagFor(status) {
   if (status === 'pending') return 'Soccer School 2027 - Form submitted';
@@ -55,13 +69,15 @@ export function contactFields(reg, children) {
   const g = reg.consent?.waiver?.guardian;
   const out = {
     SCHOOL_STATUS: STATUS_LABEL[reg.status] || reg.status,
-    SCHOOL_PLAN: PLAN_LABEL[reg.plan] || '',
+    SCHOOL_PLAN: planLabel(reg),
     SCHOOL_PAID: reg.total_cents ? money(reg.paid_cents) : '',
     SCHOOL_BALANCE: reg.total_cents ? money(reg.total_cents - reg.paid_cents) : '',
     SCHOOL_REFERENCE: reg.id,
     SCHOOL_ZIP: reg.zip,
     SCHOOL_ADDRESS: g ? `${g.address}, ${g.city}, ${g.state} ${g.zip}` : '',
     SCHOOL_RELATIONSHIP: g?.relationship || '',
+    SCHOOL_WAIVER: accepted(reg.consent?.waiver?.signedAt, reg.consent?.waiver?.version),
+    SCHOOL_TERMS: accepted(reg.consent?.terms?.acceptedAt, reg.consent?.terms?.version),
   };
   children.slice(0, MAX_CHILD_FIELDS).forEach((c, i) => {
     out[`SCHOOL_CHILD_${i + 1}_NAME`] = `${c.firstName} ${c.lastName}`;
@@ -72,16 +88,16 @@ export function contactFields(reg, children) {
   return out;
 }
 
-/** '2018-05-10' -> '05/10/2018' (mes/día/año). */
-const usDate = (iso) => iso.replace(/^(\d+)-(\d+)-(\d+)$/, '$2/$3/$1');
-
 function noteText(reg, test) {
+  const { SCHOOL_ADDRESS: address, SCHOOL_WAIVER: waiver, SCHOOL_TERMS: terms } = contactFields(reg, []);
   return [
     `${test ? '[TEST] ' : ''}Soccer School: ${STATUS_LABEL[reg.status] || reg.status}`,
     `Reference: ${reg.id}`,
-    reg.plan ? `Plan: ${PLAN_LABEL[reg.plan]}. Paid ${money(reg.paid_cents)} of ${money(reg.total_cents)}` : null,
-    `Parent: ${reg.parent_first_name} ${reg.parent_last_name}, ${reg.parent_phone || 'no phone'}, ZIP ${reg.zip}`,
+    reg.plan ? `Plan: ${planLabel(reg)}. Paid ${money(reg.paid_cents)} of ${money(reg.total_cents)}` : null,
+    `Parent: ${reg.parent_first_name} ${reg.parent_last_name}, ${reg.parent_phone || 'no phone'}, ${address || `ZIP ${reg.zip}`}`,
     ...reg.children.map((c) => `Child: ${c.firstName} ${c.lastName}, born ${usDate(c.birthDate)}, ${c.gender}, size ${c.size}${c.jersey ? ', training jersey' : ''}`),
+    waiver && `Waiver signed: ${waiver}`,
+    terms && `Terms and payment authorization accepted: ${terms}`,
   ].filter(Boolean).join('\n');
 }
 

@@ -55,6 +55,7 @@ function fakeDb(clock) {
     async listJerseyOwners(email) { return list((r) => r.parent_email === email && ['active', 'paid', 'past_due', 'cancelled'].includes(r.status)).flatMap((r) => r.children.filter((c) => c.jersey)); },
     async listUnconfirmed() { return list((r) => ['active', 'paid', 'past_due'].includes(r.status)); },
     async countProgramChildren() { return list((r) => r.plan === 'full' && ['active', 'paid', 'past_due'].includes(r.status)).reduce((n, r) => n + r.children.length, 0); },
+    async claimSync(id, s) { const r = regs.get(id); if ([s, `sending_${s}`].includes(r.ac_synced_status)) return false; r.ac_synced_status = `sending_${s}`; return true; },
     async setSynced(id, s) { patch(regs.get(id), { ac_synced_status: s }); },
     async touch(id) { patch(regs.get(id), {}); },
     // Mismas reglas que school_record_payment (el SQL real se prueba aparte, en Postgres).
@@ -777,4 +778,29 @@ test('base: las pruebas de sandbox no se mezclan con las reales, y los errores n
 test('readUtms: solo claves utm_*, recortadas y sin vacías', () => {
   assert.deepEqual(readUtms('?utm_source=instagram&utm_medium=%20paid%20&utm_campaign=&gclid=123'), { utm_source: 'instagram', utm_medium: 'paid' });
   assert.equal(readUtms(`?utm_term=${'x'.repeat(300)}`).utm_term.length, 200);
+});
+
+test('ActiveCampaign: la página y el webhook a la vez avisan una sola vez; si se corta, lo manda el cron', async () => {
+  const sent = [];
+  let fail = true;
+  const activeCampaign = { async sync(reg) { await new Promise((r) => setTimeout(r, 5)); if (reg.status === 'paid') { sent.push(reg.id); if (fail) throw new Error('caído'); } } };
+  const d = setup({ activeCampaign });
+  const p = await start(d, 'full');
+  d.paypal.orders.get(p.paypalId).status = 'APPROVED';
+  await Promise.all([confirm(d, p.reference), hook(d, 'PAYMENT.CAPTURE.COMPLETED', { supplementary_data: { related_ids: { order_id: p.paypalId } } })]);
+  assert.equal(sent.length, 1);
+  fail = false;
+  await cron(d);
+  assert.equal(sent.length, 2);
+  assert.equal(d.db.regs.get(p.reference).ac_synced_status, 'paid');
+});
+
+test('ActiveCampaign: el contacto lleva el plan con los meses y las constancias', async () => {
+  const d = setup();
+  const p = await start(d, 3);
+  const out = contactFields(d.db.regs.get(p.reference), []);
+  assert.equal(out.SCHOOL_PLAN, 'Monthly, 3 months');
+  assert.equal(out.SCHOOL_WAIVER, `12/23/2026, version ${WAIVER_VERSION}`);
+  assert.equal(out.SCHOOL_TERMS, `12/23/2026, version ${TERMS_VERSION}`);
+  assert.ok(!JSON.stringify(out).includes('medical'));
 });

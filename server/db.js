@@ -128,6 +128,13 @@ export function createDb({ url, serviceKey, program, fetchImpl = fetch }) {
       const rows = await list(`status=not.in.(expired,failed)&order=updated_at.desc&limit=${limit}&select=*`);
       return rows.filter((r) => r.ac_synced_status !== r.status);
     },
+    /** Reserva el aviso a ActiveCampaign: si la página y el webhook llegan juntos, lo manda uno solo. true = le toca a este. */
+    async claimSync(id, status) {
+      if (!isUuid(id)) throw new DbError('ID inválido', 400);
+      const out = await rest('PATCH', `${TABLE}?id=eq.${id}&or=(ac_synced_status.is.null,and(ac_synced_status.neq.${status},ac_synced_status.neq.sending_${status}))&select=id`,
+        { body: { ac_synced_status: `sending_${status}` }, prefer: 'return=representation' });
+      return out.length > 0;
+    },
     async setSynced(id, status) {
       if (!isUuid(id)) throw new DbError('ID inválido', 400);
       await rest('PATCH', `${TABLE}?id=eq.${id}`, { body: { ac_synced_status: status } });

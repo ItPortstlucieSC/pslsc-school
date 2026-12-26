@@ -106,13 +106,15 @@ function notify(registrationId, deps) {
   return deps.background ? deps.background(run) : run;
 }
 
-async function runSync(registrationId, { db, activeCampaign }) {
+/** `retry` (cron): lo manda aunque otro lo haya reservado, porque ese se cortó en el medio. */
+async function runSync(registrationId, { db, activeCampaign }, { retry = false } = {}) {
   try {
     const reg = await db.getById(registrationId);
     if (!reg || reg.ac_synced_status === reg.status || ['expired', 'failed'].includes(reg.status)) return;
     const others = (await db.listEnrolled(reg.parent_email)).filter((r) => r.id !== reg.id);
     // Un formulario nuevo sin pagar no pisa en AC a un padre que ya tiene chicos inscriptos.
     if (reg.status === 'pending' && others.length) return;
+    if (!retry && !(await db.claimSync(reg.id, reg.status))) return;
     await activeCampaign.sync(reg, [...others.flatMap((r) => r.children), ...reg.children]);
     await db.setSynced(reg.id, reg.status);
   } catch (err) {
@@ -511,7 +513,7 @@ export async function handleReconcile(request, deps) {
     }
     for (const reg of await db.listAbandoned(new Date(nowMs - 48 * HOUR).toISOString())) await expire(reg, 'form_only');
     if (deps.activeCampaign) {
-      for (const reg of (await db.listUnsynced()).slice(0, 20)) { await notify(reg.id, deps); summary.synced += 1; }
+      for (const reg of (await db.listUnsynced()).slice(0, 20)) { await runSync(reg.id, deps, { retry: true }); summary.synced += 1; }
     }
     log.info('reconcile_done', summary);
     return json(200, { ok: true, ...summary });

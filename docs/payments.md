@@ -113,10 +113,11 @@ where program = 'soccer-school-2027' and status in ('active', 'paid', 'past_due'
 
 ## ActiveCampaign
 
-Un contacto por mail, con el padre, **todos** sus chicos y el estado del pago. Se carga al completar el formulario y se
+Un contacto por mail, con el padre, **todos** sus chicos, el plan, el estado del pago y las constancias del waiver y los términos.
+Si el mail ya existía (ticket deposit, tryouts, etc.) se completa ese mismo contacto, sin tocar lo que tenía. Se carga al completar el formulario y se
 actualiza con cada cambio. Además queda una nota con el detalle. Hasta 5 chicos por mail en campos propios.
 
-- Campos: los crea `node --env-file=.env.local tools/ac-setup.mjs` (una vez).
+- Campos: los crea `node --env-file=.env.local tools/ac-setup.mjs` (cada vez que se suma un campo).
 - Etiquetas para las automatizaciones: `Soccer School 2027 - Form submitted`, `- Enrolled` y `- Payment issue`.
 - Con PayPal sandbox las etiquetas llevan `TEST - ` adelante, así una prueba no dispara los mails reales.
 
