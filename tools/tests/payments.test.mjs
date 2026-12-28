@@ -587,7 +587,7 @@ test('correo: Resend, con clave que evita el duplicado y sin HTML ajeno', async 
   assert.equal(calls[0].headers['Idempotency-Key'], 'authorization_email:r1');
   assert.equal(calls[0].body.subject, '[TEST] Soccer School registration confirmed - 2 months');
   assert.equal(calls[0].body.reply_to, 'youth@portstluciesc.com');
-  assert.ok(calls[0].body.html.includes(`${ORIGIN}/assets/email-crest.png`) && calls[0].body.html.includes('Copy of the payment authorization'));
+  assert.ok(calls[0].body.html.includes(`${ORIGIN}/assets/email-header.jpg`) && calls[0].body.html.includes(`${ORIGIN}/assets/email-crest.png`) && calls[0].body.html.includes('Copy of the payment authorization'));
   assert.ok(calls[0].body.html.includes('&lt;b&gt;Ana') && !calls[0].body.html.includes('<b>Ana'));
   await assert.rejects(send(() => Response.json({ message: 'x' }, { status: 403 })).send('a@b.co', mail), /Resend 403/);
 });

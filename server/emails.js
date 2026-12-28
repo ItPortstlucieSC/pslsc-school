@@ -1,7 +1,7 @@
 /**
- * Correos que reciben los padres. Todos con el mismo diseño, copiado de los mails del club en ActiveCampaign (encabezado y
- * pie negros, escudo aqua, títulos con serif). Van por Resend (mailer.js) y no por ActiveCampaign: hablan de cobros y tienen
- * que llegar aunque el padre se haya dado de baja de los mails del club.
+ * Correos que reciben los padres. Todos con el mismo diseño, copiado de los mails del club en ActiveCampaign: arriba el logo
+ * de la Soccer School, título y pie negros con serif, y abajo el escudo del club. Van por Resend (mailer.js) y no por
+ * ActiveCampaign: hablan de cobros y tienen que llegar aunque el padre se haya dado de baja de los mails del club.
  *
  *   confirmation  cuando paga: qué pagó, los próximos cobros y la copia de la autorización (Regulación E)
  *   reminder      antes de cada cobro automático
@@ -17,6 +17,7 @@ const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': 
 
 const INK = '#111111';
 const AQUA = '#9fede1';
+const RED = '#ff0447';   // el mismo fondo que assets/email-header.jpg
 const SERIF = "font-family:Georgia,'Times New Roman',Times,serif;font-weight:bold;";
 const SANS = 'font-family:Arial,Helvetica,sans-serif;';
 const SOCIAL = [
@@ -157,6 +158,7 @@ function design({ subject, heading, hi, blocks }, siteUrl) {
   const rich = (t) => (Array.isArray(t) ? `<strong>${escape(t[0])}</strong>${escape(t[1])}` : escape(t)).replace('{contact}', mail);
   const p = (t, style = '') => `<p style="margin:0 0 14px;font-size:16px;line-height:1.55;color:${INK};${style}">${rich(t)}</p>`;
   const crest = (height) => `<img src="${escape(siteUrl)}/assets/email-crest.png" alt="Port St. Lucie SC" height="${height}" style="display:block;margin:0 auto;height:${height}px;width:auto;border:0;">`;
+  const banner = `<img src="${escape(siteUrl)}/assets/email-header.jpg" alt="PSLSC Soccer School. Your journey starts here." width="600" style="display:block;width:100%;height:auto;border:0;${SANS}font-size:22px;font-weight:bold;color:${AQUA};">`;
   const table = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;background:#ffffff;border-radius:8px;">${rows.map((cells, i) => `<tr>${cells.map((text, j) => `<td align="${j ? 'right' : 'left'}" style="padding:13px 18px;${i ? 'border-top:1px solid #d9efeb;' : ''}${SANS}font-size:16px;font-weight:bold;color:${INK};">${escape(text)}</td>`).join('')}</tr>`).join('')}</table>`;
   const boxed = (text) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;"><tr><td style="padding:16px 18px;border:1px solid #d8dcdf;border-left:4px solid ${AQUA};${SANS}font-size:15px;line-height:1.55;color:${INK};">${escape(text)}</td></tr></table>`;
   const block = ({ tone, title, text = [], rows = [], box, end = [], sign }, i) => row(tone === 'aqua' ? AQUA : '#ffffff', tone === 'aqua' ? '28px 32px 14px' : '32px 32px 18px', [
@@ -171,8 +173,8 @@ function design({ subject, heading, hi, blocks }, siteUrl) {
 <body style="margin:0;padding:0;background:#000000;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#000000;"><tr><td align="center" style="padding:0;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;">
-${row('#000000', '30px 32px 22px', crest(110))}
-${row('#000000', '0 32px 32px', `<p style="margin:0 0 8px;font-size:14px;font-weight:bold;color:${AQUA};">Soccer School</p><h1 style="margin:0;${SERIF}font-size:30px;line-height:1.2;color:#ffffff;">${escape(heading)}</h1>`)}
+${row(RED, '0', banner)}
+${row('#000000', '28px 32px 30px', `<h1 style="margin:0;${SERIF}font-size:30px;line-height:1.2;color:#ffffff;">${escape(heading)}</h1>`)}
 ${blocks.map(block).join('\n')}
 ${row('#000000', '30px 32px', `${crest(84)}<p style="margin:18px 0 0;text-align:center;font-size:14px;line-height:1.6;color:#ffffff;">${SOCIAL.map(([name, url]) => `<a href="${url}" style="color:${AQUA};text-decoration:none;">${name}</a>`).join(' &nbsp;|&nbsp; ')}</p><p style="margin:10px 0 0;text-align:center;font-size:13px;"><a href="https://portstluciesc.com" style="color:#ffffff;text-decoration:none;">portstluciesc.com</a></p>`)}
 </table>

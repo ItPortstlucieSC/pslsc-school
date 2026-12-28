@@ -1,5 +1,6 @@
-// Manda a un mail todos los correos que puede recibir un padre, con datos de ejemplo.
-// Uso: node --env-file=.env.local tools/email-samples.mjs mi@mail.com   (necesita RESEND_API_KEY)
+// Manda a un mail los correos que puede recibir un padre, con datos de ejemplo. Sin número manda todos; con número, solo ese
+// (1 = temporada completa, 2 a 5 = 1 a 4 meses, y así en el orden de SAMPLES).
+// Uso: node --env-file=.env.local tools/email-samples.mjs mi@mail.com [número]   (necesita RESEND_API_KEY)
 import { pathToFileURL } from 'node:url';
 import { quote, authorizationText, PROGRAM } from '../pricing.js';
 import { dueEmails } from '../server/emails.js';
@@ -31,16 +32,18 @@ export const SAMPLES = [
 ];
 
 async function main() {
-  const to = process.argv[2];
+  const [, , to, only] = process.argv;
+  const list = only ? SAMPLES.slice(only - 1, only) : SAMPLES;
+  if (!list.length) throw new Error(`El número va de 1 a ${SAMPLES.length}`);
   const { RESEND_API_KEY: apiKey, MAIL_FROM } = process.env;
   if (!/^\S+@\S+\.\S+$/.test(to || '')) throw new Error('Falta el mail: node --env-file=.env.local tools/email-samples.mjs mi@mail.com');
   if (!apiKey) throw new Error('Falta RESEND_API_KEY en .env.local');
   const mailer = createMailer({
     apiKey, test: true,
     from: MAIL_FROM?.trim() || `Port St. Lucie SC Soccer School <${PROGRAM.contactEmail}>`,
-    siteUrl: 'https://pslsc-school-git-vivenu-portstluciesc.vercel.app',   // de acá se carga el escudo
+    siteUrl: 'https://soccer-school.portstluciesc.com',   // de acá se carga el escudo
   });
-  for (const [name, mail] of SAMPLES) {
+  for (const [name, mail] of list) {
     try {
       await mailer.send(to, mail);
       console.log(`Enviado: ${name}`);

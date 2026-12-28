@@ -35,4 +35,4 @@ Todo junto se prueba en la preview de Vercel de cada rama, con PayPal de prueba.
 
 - Tipografías: el *Druk XCond* del manual es Trial y falta *Coolvetica*. Hoy van Druk Heavy y Proxima Nova, con licencia del club.
 - El video de fondo (`assets/intro/loop-*`) es un corte del [video del club](https://www.youtube.com/watch?v=g9vyEQWpi3E).
-- `assets/email-crest.png` es PNG porque Outlook no muestra webp.
+- `assets/email-header.jpg` y `email-crest.png` son los logos de los correos: JPG y PNG porque Outlook no muestra webp.
