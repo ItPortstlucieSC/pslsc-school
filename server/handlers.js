@@ -23,7 +23,7 @@ import { valueToCents } from './money.js';
 import { PayPalError, extractCapture } from './paypal.js';
 import { log, errInfo, maskEmail } from './log.js';
 import { syncKey } from './db.js';
-import { dueEmails } from './emails.js';
+import { dueEmails, unpaidEmail, UNPAID_HOURS, UNPAID_DAYS } from './emails.js';
 
 const MAX_BODY = 16 * 1024;
 const MAX_WEBHOOK_BODY = 256 * 1024;
@@ -31,6 +31,7 @@ const HOUR = 3600_000;
 // La función se corta a los 60 s (vercel.json): los correos frenan a los 20 s, y la revisión contra PayPal a los 40.
 const EMAILS_MS = 20_000;
 const RECONCILE_MS = 40_000;
+const UNPAID_MS = 48_000;
 
 // Límites por IP y por mail. Generosos para una familia real, cortos para un script.
 const LIMITS = {
@@ -133,8 +134,11 @@ async function runSync(reg, { db, activeCampaign }, { retry = false } = {}) {
 }
 
 /** Manda los correos que les falten a estas inscripciones (ver dueEmails). Devuelve cuántos salieron. */
-async function sendEmails(regs, { db, mailer, now }, deadline = Infinity) {
-  const due = regs.flatMap((reg) => dueEmails(reg, now()).map((mail) => ({ reg, mail })));
+function sendEmails(regs, deps, deadline) {
+  return deliver(regs.flatMap((reg) => dueEmails(reg, deps.now()).map((mail) => ({ reg, mail }))), deps, deadline);
+}
+
+async function deliver(due, { db, mailer, now }, deadline = Infinity) {
   if (!due.length) return 0;
   const done = await db.sentEmails(due.map(({ mail }) => mail.key));
   let count = 0;
@@ -149,6 +153,50 @@ async function sendEmails(regs, { db, mailer, now }, deadline = Infinity) {
     }
   }
   return count;
+}
+
+/** ¿Hay un pago aprobado o en proceso en PayPal que todavía no quedó registrado? */
+async function hasPaymentInProgress(reg, { paypal }) {
+  try {
+    if (reg.paypal_order_id) {
+      const order = await paypal.getOrder(reg.paypal_order_id);
+      const capture = extractCapture(order);
+      return capture ? !['DECLINED', 'FAILED'].includes(capture.status) : order.status === 'APPROVED';
+    }
+    if (reg.paypal_subscription_id) return !['APPROVAL_PENDING', 'CANCELLED', 'EXPIRED'].includes((await paypal.getSubscription(reg.paypal_subscription_id)).status);
+    return false;
+  } catch (err) {
+    if (err instanceof PayPalError && err.status === 404) return false;
+    throw err;
+  }
+}
+
+/**
+ * Recordatorio a los que completaron el formulario y no pagaron: uno solo por padre, aunque haya empezado varias veces, y nunca
+ * si ese mail ya pagó alguna inscripción o tiene un pago en proceso.
+ */
+async function sendUnpaidReminders(deps, deadline) {
+  const { db, now } = deps;
+  const byEmail = new Map();
+  for (const reg of await db.listUnpaid(new Date(now() - UNPAID_DAYS * 24 * HOUR).toISOString())) byEmail.set(reg.parent_email, [...(byEmail.get(reg.parent_email) || []), reg]);
+  if (!byEmail.size) return 0;
+  const paid = await db.listPaidEmails();
+  const sent = await db.sentEmails([...byEmail.values()].flat().map((reg) => `email:unpaid:${reg.id}`));
+  const due = [];
+  for (const [email, regs] of byEmail) {
+    const mail = unpaidEmail(regs[0], now());   // la más nueva
+    if (!mail || paid.has(email) || regs.some((reg) => sent.has(`email:unpaid:${reg.id}`))) continue;
+    if (now() - Date.parse(regs[0].created_at) < UNPAID_HOURS * HOUR) continue;
+    if (now() > deadline) break;
+    try {
+      let busy = false;
+      for (const reg of regs) busy ||= await hasPaymentInProgress(reg, deps);
+      if (!busy) due.push({ reg: regs[0], mail });
+    } catch (err) {
+      log.error('unpaid_check_failed', { registrationId: regs[0].id, ...errInfo(err) });   // sin saber si pagó no se le escribe
+    }
+  }
+  return deliver(due, deps, deadline);
 }
 
 /* ------------------------------------------------------------------ 0. datos públicos para el SDK */
@@ -521,7 +569,9 @@ export async function handleReconcile(request, deps) {
         log.error('reconcile_item_failed', { registrationId: reg.id, ...errInfo(err) });
       }
     }
-    for (const reg of await db.listAbandoned(new Date(nowMs - 48 * HOUR).toISOString())) await expire(reg, 'form_only');
+    for (const reg of await db.listAbandoned(new Date(nowMs - 24 * HOUR).toISOString())) await expire(reg, 'form_only');
+    // Después de conciliar: el que pagó y no había quedado registrado ya figura como pago.
+    if (deps.mailer) summary.emails += await sendUnpaidReminders(deps, nowMs + UNPAID_MS);
     if (deps.activeCampaign) {
       for (const reg of (await db.listUnsynced()).slice(0, 20)) { await runSync(reg, deps, { retry: true }); summary.synced += 1; }
     }

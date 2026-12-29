@@ -11,6 +11,7 @@ export const PROGRAM = Object.freeze({
   season: 'January 11–May 10, 2027',
   termStarts: Object.freeze(['2027-01-11', '2027-02-11', '2027-03-11', '2027-04-11', '2027-05-11']),   // comienzo de cada mes, y el día siguiente al final
   contactEmail: 'youth@portstluciesc.com',
+  officeAddress: '900 SE Federal Highway, 4th Floor, Stuart, FL 34994',   // oficina del club, no donde se entrena
   currency: 'USD',
   maxChildren: 5,
   minAge: 5,

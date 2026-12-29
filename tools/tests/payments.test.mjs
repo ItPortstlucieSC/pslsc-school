@@ -55,6 +55,8 @@ function fakeDb(clock) {
     async listUnsynced() { return list((r) => !['expired', 'failed'].includes(r.status) && r.ac_synced_status !== syncKey(r)); },
     async listJerseyOwners(email) { return list((r) => r.parent_email === email && ['active', 'paid', 'past_due', 'cancelled'].includes(r.status)).flatMap((r) => r.children.filter((c) => c.jersey)); },
     async listPaid() { return list((r) => ['active', 'paid', 'past_due'].includes(r.status)); },
+    async listUnpaid(iso) { return list((r) => ['pending', 'expired', 'failed'].includes(r.status) && r.created_at >= iso).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+    async listPaidEmails() { return new Set(list((r) => !['pending', 'expired', 'failed'].includes(r.status)).map((r) => r.parent_email)); },
     async sentEmails(keys) { return new Set(keys.filter((k) => settings.has(k))); },
     async countProgramChildren() { return list((r) => r.plan === 'full' && ['active', 'paid', 'past_due'].includes(r.status)).reduce((n, r) => n + r.children.length, 0); },
     async claimSync(id, s) { const r = regs.get(id); if ([s, `sending_${s}`].includes(r.ac_synced_status)) return false; r.ac_synced_status = `sending_${s}`; return true; },
@@ -841,4 +843,45 @@ test('aviso de cobro: al que se acaba de anotar no se le repite, y la temporada 
   assert.deepEqual(keys(reg, '2027-02-04T15:00:00Z'), ['r', 'reminder-1']);
   const f = quote('full', 1, TODAY);
   assert.deepEqual(keys({ ...reg, status: 'paid', plan: 'full', installment_count: 0, consent: { quote: f, payment: 'x' } }, '2027-05-08T15:00:00Z'), ['r']);
+});
+
+test('recordatorio al que no pagó: uno solo por mail, y nunca al que pagó o tiene un pago en proceso', async () => {
+  const sent = [];
+  const d = setup({ mailer: { async send(to, mail) { const m = mail.build(ORIGIN); if (/not complete/.test(m.subject)) sent.push({ to, ...m }); return 'm'; } } });
+  const by = (email) => { const f = form(); return { ...f, parent: { ...f.parent, email } }; };
+  const day = async (n = 1) => { sent.length = 0; d.advance(n * 86_400_000); const out = await cron(d); assert.equal(out.errors, 0); return sent.map((m) => m.to).sort(); };
+
+  await submit(d, by('form@x.co'));                                         // solo el formulario
+  await start(d, 'full', by('window@x.co'));                                // abrió PayPal y cerró
+  await start(d, 2, by('sub@x.co'));                                        // lo mismo, en el mensual
+  const paid = await start(d, 2, by('paid@x.co')); approveSub(d, paid.paypalId); await confirm(d, paid.reference);
+  await submit(d, { ...by('paid@x.co'), children: [kid({ firstName: 'Mia' })] });   // ya pagó uno y dejó otro a medias
+  const slow = await start(d, 'full', by('slow@x.co'));                     // pago en revisión de PayPal
+  d.paypal.captureStatus = 'PENDING'; d.paypal.orders.get(slow.paypalId).status = 'APPROVED'; await confirm(d, slow.reference);
+
+  sent.length = 0; d.advance(3_600_000); await cron(d); assert.equal(sent.length, 0);   // recién lo dejó
+  assert.deepEqual(await day(), ['form@x.co', 'sub@x.co', 'window@x.co']);
+  assert.match(sent[0].text, /COMPLETE REGISTRATION: https?:\/\/\S+\/register/);
+  assert.match(sent[0].text, /900 SE Federal Highway/);
+  assert.match(sent[0].html, /href="[^"]+\/register"/);
+  assert.deepEqual(await day(), []);
+  await submit(d, by('form@x.co'));                                         // empieza de nuevo y tampoco paga
+  assert.deepEqual(await day(2), []);
+
+  await submit(d, by('late@x.co'));
+  d.paypal.down = true; await start(d, 'full', by('down@x.co')).catch(() => {});
+  sent.length = 0; d.advance(86_400_000); await cron(d); assert.deepEqual(sent.map((m) => m.to), ['late@x.co']);   // sin PayPal no se sabe si pagó
+  d.paypal.down = false;
+  d.advance(Date.parse('2027-01-31T15:00:00Z') - d.now()); await submit(d, by('closed@x.co'));
+  assert.deepEqual(await day(2), []);                                       // cerró la inscripción
+});
+
+test('base: a quién se le recuerda sale del mismo programa y de los que no pagaron', async () => {
+  const urls = [];
+  const db = createDb({ url: 'https://x.supabase.co', serviceKey: 'k', program: 'p-test', fetchImpl: async (url) => { urls.push(decodeURIComponent(url)); return Response.json([{ parent_email: 'a@b.co' }]); } });
+  await db.listUnpaid('2026-12-20T00:00:00.000Z');
+  assert.ok((await db.listPaidEmails()).has('a@b.co'));
+  assert.ok(urls.every((u) => u.includes('program=eq.p-test')));
+  assert.match(urls[0], /status=in\.\(pending,expired,failed\)&created_at=gte\.2026-12-20/);
+  assert.match(urls[1], /status=not\.in\.\(pending,expired,failed\)/);
 });
