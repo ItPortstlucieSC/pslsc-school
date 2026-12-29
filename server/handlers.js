@@ -15,6 +15,7 @@
  * Los pasos 4, 5 y 6 usan la misma función, settle().
  */
 
+import { randomUUID } from 'node:crypto';
 import { HttpError, json, errorResponse, corsHeaders, readJsonObject, readText, requireMethod, clientIp, safeEqual } from './http.js';
 import { validateRegistration, validateCheckout, ValidationError, childKey, ageOn, isUuid, isPayPalId, isSubscriptionId } from './validate.js';
 import { legalRecord } from './legal.js';
@@ -134,11 +135,8 @@ async function runSync(reg, { db, activeCampaign }, { retry = false } = {}) {
 }
 
 /** Manda los correos que les falten a estas inscripciones (ver dueEmails). Devuelve cuántos salieron. */
-function sendEmails(regs, deps, deadline) {
-  return deliver(regs.flatMap((reg) => dueEmails(reg, deps.now()).map((mail) => ({ reg, mail }))), deps, deadline);
-}
-
-async function deliver(due, { db, mailer, now }, deadline = Infinity) {
+async function sendEmails(regs, { db, mailer, now }, deadline = Infinity) {
+  const due = regs.flatMap((reg) => dueEmails(reg, now()).map((mail) => ({ reg, mail })));
   if (!due.length) return 0;
   const done = await db.sentEmails(due.map(({ mail }) => mail.key));
   let count = 0;
@@ -171,8 +169,28 @@ async function hasPaymentInProgress(reg, { paypal }) {
   }
 }
 
+/** Constancia en school_settings de que a ese mail ya se le mandó el recordatorio de esta temporada. */
+const remindedKey = (email) => `email:unpaid:${PROGRAM.id}:${email}`;
+
 /**
- * Recordatorio a los que completaron el formulario y no pagaron: uno solo por padre, aunque haya empezado varias veces, y nunca
+ * Manda el recordatorio una sola vez por temporada. A diferencia de los otros correos, se anota ANTES de mandarlo: ante la duda (se
+ * cortó en el medio, dos corridas a la vez) es mejor que falte a que se repita. Solo se borra si Resend lo rechazó.
+ */
+async function sendOnce({ reg, mail }, { db, mailer, now }) {
+  const key = remindedKey(reg.parent_email);
+  const mark = `${new Date(now()).toISOString()} ${randomUUID()}`;
+  if (await db.initSetting(key, mark) !== mark) return false;
+  try {
+    await mailer.send(reg.parent_email, mail);
+    return true;
+  } catch (err) {
+    if (err.status >= 400 && err.status < 500) await db.removeSetting(key);
+    throw err;
+  }
+}
+
+/**
+ * Recordatorio a los que completaron el formulario y no pagaron: uno solo por mail, aunque empiece de nuevo otro día, y nunca
  * si ese mail ya pagó alguna inscripción o tiene un pago en proceso.
  */
 async function sendUnpaidReminders(deps, deadline) {
@@ -181,22 +199,22 @@ async function sendUnpaidReminders(deps, deadline) {
   for (const reg of await db.listUnpaid(new Date(now() - UNPAID_DAYS * 24 * HOUR).toISOString())) byEmail.set(reg.parent_email, [...(byEmail.get(reg.parent_email) || []), reg]);
   if (!byEmail.size) return 0;
   const paid = await db.listPaidEmails();
-  const sent = await db.sentEmails([...byEmail.values()].flat().map((reg) => `email:unpaid:${reg.id}`));
-  const due = [];
+  const sent = await db.sentEmails([...byEmail.keys()].map(remindedKey));
+  let count = 0;
   for (const [email, regs] of byEmail) {
     const mail = unpaidEmail(regs[0], now());   // la más nueva
-    if (!mail || paid.has(email) || regs.some((reg) => sent.has(`email:unpaid:${reg.id}`))) continue;
+    if (!mail || paid.has(email) || sent.has(remindedKey(email))) continue;
     if (now() - Date.parse(regs[0].created_at) < UNPAID_HOURS * HOUR) continue;
     if (now() > deadline) break;
     try {
       let busy = false;
       for (const reg of regs) busy ||= await hasPaymentInProgress(reg, deps);
-      if (!busy) due.push({ reg: regs[0], mail });
+      if (!busy && await sendOnce({ reg: regs[0], mail }, deps)) count += 1;
     } catch (err) {
-      log.error('unpaid_check_failed', { registrationId: regs[0].id, ...errInfo(err) });   // sin saber si pagó no se le escribe
+      log.error('unpaid_failed', { registrationId: regs[0].id, ...errInfo(err) });   // si no se sabe si pagó, no se le escribe
     }
   }
-  return deliver(due, deps, deadline);
+  return count;
 }
 
 /* ------------------------------------------------------------------ 0. datos públicos para el SDK */

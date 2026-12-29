@@ -82,6 +82,7 @@ function fakeDb(clock) {
     },
     async getSetting(k) { return settings.get(k) || null; },
     async initSetting(k, v) { if (!settings.has(k)) settings.set(k, v); return settings.get(k); },
+    async removeSetting(k) { settings.delete(k); },
     async webhookBegin(id) { if (done.has(id)) return 'done'; const s = seen.has(id) ? 'retry' : 'new'; seen.add(id); return s; },
     async webhookDone(id) { done.add(id); },
     async rateLimit(key, limit) { const n = (rl.get(key) || 0) + 1; rl.set(key, n); return n <= (this.limit ?? limit); },
@@ -884,4 +885,24 @@ test('base: a quién se le recuerda sale del mismo programa y de los que no paga
   assert.ok(urls.every((u) => u.includes('program=eq.p-test')));
   assert.match(urls[0], /status=in\.\(pending,expired,failed\)&created_at=gte\.2026-12-20/);
   assert.match(urls[1], /status=not\.in\.\(pending,expired,failed\)/);
+});
+
+test('recordatorio: una sola vez, aunque empiece de nuevo, falle la base o corran dos tareas a la vez', async () => {
+  let fail = null; let sent = 0;
+  const d = setup({ mailer: { async send() { if (fail) throw fail; sent += 1; return 'm'; } } });
+  const day = (n = 1) => d.advance(n * 86_400_000);
+  await submit(d); day();
+
+  fail = Object.assign(new Error('Resend 429'), { status: 429 });           // Resend lo rechazó: no salió, se reintenta
+  await cron(d); assert.equal(sent, 0);
+  fail = null;
+  await Promise.all([cron(d), cron(d)]); assert.equal(sent, 1);             // el cron y el botón Run juntos
+  for (const n of [1, 1, 5]) { day(n); await cron(d); }
+  assert.equal(sent, 1);
+  day(14); await submit(d); day(2); await cron(d); assert.equal(sent, 1);   // otro formulario, semanas después
+
+  const other = form(); other.parent = { ...other.parent, email: 'otro@x.co' };
+  await submit(d, other); day();
+  fail = new Error('timeout'); await cron(d); fail = null;                  // no se sabe si salió: no se arriesga
+  day(); await cron(d); assert.equal(sent, 1);
 });

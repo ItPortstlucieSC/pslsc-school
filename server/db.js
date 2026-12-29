@@ -187,6 +187,10 @@ export function createDb({ url, serviceKey, program, fetchImpl = fetch }) {
       return this.getSetting(key);
     },
 
+    async removeSetting(key) {
+      await rest('DELETE', `school_settings?key=eq.${enc(key)}`);
+    },
+
     /** Webhooks: 'new' (procesar), 'retry' (llegó antes pero no terminó), 'done' (ya procesado: ignorar). */
     webhookBegin(eventId, eventType) {
       return rpc('school_webhook_begin', { p_event_id: eventId, p_event_type: eventType });
