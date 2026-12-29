@@ -8,6 +8,6 @@ export const CONFIG = {
   },
   analytics: {
     metaPixelId: '1148178920880972', // Meta/Facebook Pixel del club (pasado por Agustín Sastre, 2026-10-28). Vacío = no se carga
-    ga4Id: '',                  // vacío = no se carga GA4 (formato 'G-XXXXXXX')
+    gtmId: 'GTM-M7RHZWPF',           // Google Tag Manager. GA4 y Google Ads se configuran adentro. Vacío = no se carga. En /register no va (ver register.js)
   },
 };

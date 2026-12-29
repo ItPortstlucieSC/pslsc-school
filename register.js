@@ -312,4 +312,5 @@ if (!isOpen()) {
   for (const box of [acceptTerms, accept]) box.addEventListener('change', () => showMessage('[data-pay-msg]', ''));
   recover();
 }
-initAnalytics(CONFIG.analytics);
+// Sin Google Tag Manager: quien lo administra puede sumar código, y en esta página hay datos de chicos y el pago.
+initAnalytics({ ...CONFIG.analytics, gtmId: '' });

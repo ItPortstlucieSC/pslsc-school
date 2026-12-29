@@ -1,6 +1,6 @@
 /**
  * Página de gracias (/thank-you). La puede abrir cualquiera. confirmation.js manda acá al padre cuando el pago está
- * confirmado, con ?ref=: solo en ese caso se muestra el detalle y se informa la compra (Purchase) a Meta y GA4.
+ * confirmado, con ?ref=: solo en ese caso se muestra el detalle y se informa la compra (Purchase) a Meta y a Google Tag Manager.
  */
 import { CONFIG } from './config.js';
 import { initAnalytics, track } from './analytics.js';
@@ -29,7 +29,7 @@ function showPurchase(out) {
   document.querySelector('[data-purchase]').hidden = false;
 }
 
-/** La compra se informa a Meta/GA una sola vez, aunque se recargue la página. */
+/** La compra se informa a Meta y Google una sola vez, aunque se recargue la página. */
 function trackOnce(out) {
   const key = `pslsc-school-tracked-${out.reference}`;
   try {

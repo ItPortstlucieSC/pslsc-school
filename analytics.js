@@ -1,4 +1,4 @@
-/** UTM de la visita, Pixel de Meta y GA4 (solo si hay IDs en config.js). Lo usan la landing, el formulario y la confirmación. */
+/** UTM de la visita, Pixel de Meta y Google Tag Manager (solo si hay IDs en config.js). Lo usan la landing, el formulario y /thank-you. */
 
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 
@@ -15,7 +15,7 @@ function loadScript(src) {
   document.head.append(script);
 }
 
-export function initAnalytics({ metaPixelId, ga4Id }) {
+export function initAnalytics({ metaPixelId, gtmId }) {
   if (metaPixelId && !window.fbq) {
     const fbq = function () {
       if (fbq.callMethod) fbq.callMethod.apply(fbq, arguments); else fbq.queue.push(arguments);
@@ -26,18 +26,17 @@ export function initAnalytics({ metaPixelId, ga4Id }) {
     window.fbq('init', metaPixelId);
     window.fbq('track', 'PageView');
   }
-  if (ga4Id && !window.gtag) {
+  if (gtmId && !window.gtag) {
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () { window.dataLayer.push(arguments); };
-    loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4Id)}`);
+    loadScript(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(gtmId)}`);
     window.gtag('js', new Date());
-    window.gtag('config', ga4Id);
   }
 }
 
-/** Evento de compra/intención en Meta y GA4. `id` evita contarlo dos veces. */
+/** Evento de compra/intención en Meta y en Google Tag Manager (ecommerce de GA4). `id` evita contarlo dos veces. */
 export function track(metaEvent, gaEvent, { cents, currency = 'USD', name, id }) {
   const value = cents / 100;
   window.fbq?.('track', metaEvent, { content_name: name, currency, value }, id ? { eventID: id } : undefined);
-  window.gtag?.('event', gaEvent, { currency, value, transaction_id: id, items: [{ item_name: name }] });
+  window.dataLayer?.push({ event: gaEvent, ecommerce: { currency, value, transaction_id: id, items: [{ item_name: name, price: value, quantity: 1 }] } });
 }
