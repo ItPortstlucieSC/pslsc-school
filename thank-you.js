@@ -7,8 +7,7 @@ import { initAnalytics, track } from './analytics.js';
 import { PROGRAM, money, longDate } from './pricing.js';
 import { confirmPayment } from './checkout.js';
 
-const ref = new URLSearchParams(window.location.search).get('ref') || '';
-if (ref) window.history.replaceState(null, '', window.location.pathname);   // el código de la compra no queda a la vista ni le llega a Meta
+const ref = window.purchaseRef || '';   // lo saca de la dirección el <head> de thank-you.html
 const fill = (sel, text) => document.querySelectorAll(sel).forEach((el) => { el.textContent = text; });
 
 function showPurchase(out) {

@@ -2,6 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>
+    // Antes que Google y Meta: el código de la compra sale de la dirección, así no les llega ni queda a la vista
+    window.purchaseRef = new URLSearchParams(location.search).get('ref') || '';
+    if (window.purchaseRef) history.replaceState(null, '', location.pathname);
+  </script>
+  <!-- Google Tag Manager. Va escrito acá, y no en analytics.js, para que lo detecte el verificador de Google. En /register no va: hay
+       datos de chicos y el pago, y quien administra Tag Manager puede sumar código. -->
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-M7RHZWPF"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Thank you — PSLSC Soccer School</title>
   <meta name="description" content="Thank you for your purchase. You will receive more news from PSLSC Soccer School soon.">

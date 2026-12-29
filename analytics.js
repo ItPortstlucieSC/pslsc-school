@@ -1,4 +1,4 @@
-/** UTM de la visita, Pixel de Meta y Google Tag Manager (solo si hay IDs en config.js). Lo usan la landing, el formulario y /thank-you. */
+/** UTM de la visita, Pixel de Meta (solo si hay ID en config.js) y eventos para Meta y Google Tag Manager, que está en el <head> de index y thank-you. */
 
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 
@@ -15,7 +15,7 @@ function loadScript(src) {
   document.head.append(script);
 }
 
-export function initAnalytics({ metaPixelId, gtmId }) {
+export function initAnalytics({ metaPixelId }) {
   if (metaPixelId && !window.fbq) {
     const fbq = function () {
       if (fbq.callMethod) fbq.callMethod.apply(fbq, arguments); else fbq.queue.push(arguments);
@@ -25,12 +25,6 @@ export function initAnalytics({ metaPixelId, gtmId }) {
     loadScript('https://connect.facebook.net/en_US/fbevents.js');
     window.fbq('init', metaPixelId);
     window.fbq('track', 'PageView');
-  }
-  if (gtmId && !window.gtag) {
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function () { window.dataLayer.push(arguments); };
-    loadScript(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(gtmId)}`);
-    window.gtag('js', new Date());
   }
 }
 
