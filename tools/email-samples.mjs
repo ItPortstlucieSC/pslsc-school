@@ -3,7 +3,7 @@
 // Uso: node --env-file=.env.local tools/email-samples.mjs mi@mail.com [número]   (necesita RESEND_API_KEY)
 import { pathToFileURL } from 'node:url';
 import { quote, authorizationText, PROGRAM } from '../pricing.js';
-import { dueEmails } from '../server/emails.js';
+import { dueEmails, unpaidEmail } from '../server/emails.js';
 import { createMailer } from '../server/mailer.js';
 
 let count = 0;
@@ -29,6 +29,7 @@ export const SAMPLES = [
   ['Pago recibido: el último', sample(3, { paid: 2, today: '2027-03-11' })],
   ['Pago no completado', sample(3, { paid: 1, status: 'past_due', today: '2027-03-11' })],
   ['Fin de la inscripción', sample(3, { paid: 2, today: '2027-04-05' })],
+  ['Recordatorio: no pagó', unpaidEmail({ id: `sample-unpaid-${Date.now()}`, parent_first_name: 'Jane', children: [{ firstName: 'Leo', lastName: 'Smith' }] }, Date.parse('2026-12-29T15:00:00Z'))],
 ];
 
 async function main() {

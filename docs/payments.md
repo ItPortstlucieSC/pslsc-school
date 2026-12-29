@@ -96,6 +96,7 @@ cron. No van por ActiveCampaign, que no le escribe a quien se dio de baja.
 | Pago recibido | Después de cada cobro automático | 2 a 4 meses |
 | Pago no completado | Cuando PayPal no pudo cobrar un mes | 2 a 4 meses |
 | Fin de la inscripción | 5 días antes de que termine | Mensual |
+| Recordatorio de que falta pagar | Entre 1 y 2 días después de completar el formulario. Uno solo por mail, y nunca si ya pagó algo o tiene un pago en proceso | Los que no pagaron |
 
 Ver todos en un mail propio: `node --env-file=.env.local tools/email-samples.mjs mi@mail.com`
 

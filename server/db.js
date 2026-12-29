@@ -100,6 +100,15 @@ export function createDb({ url, serviceKey, program, fetchImpl = fetch }) {
     listPaid() {
       return list(`${HAS_SPOT}&order=created_at.asc&limit=1000&select=*`);
     },
+    /** Inscripciones creadas desde esa fecha que no se pagaron, de la más nueva a la más vieja. */
+    listUnpaid(sinceIso) {
+      return list(`status=in.(pending,expired,failed)&created_at=gte.${enc(sinceIso)}&order=created_at.desc&limit=1000&select=*`);
+    },
+    /** Mails con alguna inscripción que se pagó, se devolvió o hay que mirar a mano. */
+    async listPaidEmails() {
+      const rows = await list('status=not.in.(pending,expired,failed)&order=created_at.asc&limit=1000&select=parent_email');
+      return new Set(rows.map((r) => r.parent_email));
+    },
     /** De estas claves de correo, las que ya salieron. */
     async sentEmails(keys) {
       const sent = new Set();

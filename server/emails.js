@@ -8,10 +8,11 @@
  *   receipt       después de cada cobro automático
  *   failed        cuando un cobro automático no se pudo hacer
  *   ending        cuando se termina una inscripción mensual
+ *   unpaid        completó el formulario y no pagó (uno solo por padre)
  *
  * El texto de la confirmación de 2, 3 y 4 meses es del abogado: no cambiarlo. Los montos y fechas salen de lo que aceptó cada padre.
  */
-import { PROGRAM, money, longDate, chargesText, termCovered, floridaDate } from '../pricing.js';
+import { PROGRAM, money, longDate, chargesText, termCovered, floridaDate, isOpen } from '../pricing.js';
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -29,6 +30,8 @@ const SOCIAL = [
 const DAY = 86_400_000;
 const REMINDER_DAYS = 14;   // el aviso por escrito, si hace falta, tiene que salir 10 días antes: deja margen si un día falla
 const ENDING_DAYS = 5;
+export const UNPAID_HOURS = 24;   // cuánto se espera a que pague antes de recordárselo
+export const UNPAID_DAYS = 14;    // a los formularios más viejos no se les escribe
 
 const short = (date) => longDate(date).replace(/, \d{4}$/, '');
 const names = (reg) => new Intl.ListFormat('en-US').format(reg.children.map((c) => `${c.firstName} ${c.lastName}`));
@@ -37,7 +40,7 @@ const paidInstallments = (reg) => (reg.installment_count ? Math.max(0, Math.roun
 
 /*
  * Cada correo es una lista de bloques; de ahí salen la versión con diseño y la de texto plano, así dicen lo mismo.
- *   { tone: 'white' | 'aqua', title, text: [párrafos], rows: [[izquierda, derecha]], box, end: [párrafos] }
+ *   { tone: 'white' | 'aqua', title, text: [párrafos], rows: [[izquierda, derecha]], box, end: [párrafos], button: [texto, ruta], small: [párrafos] }
  * En un párrafo, ['Negrita', ' resto'] pone en negrita el comienzo.
  */
 
@@ -140,14 +143,45 @@ function ending(reg) {
   };
 }
 
+/** Invita a inscribirse, así que lleva dirección postal y cómo no recibir más (ley CAN-SPAM). */
+function unpaid(reg, today) {
+  const kids = names(reg);
+  return {
+    subject: 'Your Soccer School registration is not complete',
+    heading: "Don't miss your spot!",
+    blocks: [
+      {
+        text: [
+          `You started the Soccer School registration for ${kids}, but we have not received your payment yet, so the registration is not complete.`,
+          ['Spots are limited', ', and a spot is only reserved once the payment goes through.'],
+        ],
+        button: ['COMPLETE REGISTRATION', '/register'],
+      },
+      {
+        tone: 'aqua', title: 'Your options, per child:',
+        rows: [['Full season, one payment', `${money(PROGRAM.program.cents)} + tax`], ['Monthly, 1 to 4 months', `${money(PROGRAM.month.cents)} per month`]],
+        end: [
+          `The training jersey is included in the full season. With the monthly option, it is paid with the first month (${money(PROGRAM.jersey.cents)} + tax).`,
+          ...(today < PROGRAM.termStarts[0] ? [`The season starts on ${longDate(PROGRAM.termStarts[0])}, at The Farm in Palm City.`] : []),
+        ],
+      },
+      {
+        text: ['You will need to fill in the form again. It takes about 3 minutes.', 'Did you have a problem paying, or do you think you already paid? Do not pay again. Reply to this email or write to {contact} and we will help you.'],
+        sign: true,
+        small: ['This is the only reminder we will send you about this registration. If you do not want to receive emails like this one, reply and let us know.', `Port St. Lucie SC, ${PROGRAM.officeAddress}`],
+      },
+    ],
+  };
+}
+
 const SIGN = ['Thank you,', 'Port St. Lucie SC Soccer School', 'Operated by Ebenezer Sports Academy LLC'];
 const flat = (t) => (Array.isArray(t) ? t.join('') : t).replace('{contact}', PROGRAM.contactEmail);
 
-function plainText(hi, blocks) {
-  return [hi, ...blocks.flatMap(({ title, text = [], rows = [], box, end = [], sign }) => {
-    const body = [...text.map(flat), ...rows.map((r) => r.join(' ')), ...(box ? [box] : []), ...end.map(flat)];
+function plainText(hi, blocks, siteUrl) {
+  return [hi, ...blocks.flatMap(({ title, text = [], rows = [], box, end = [], button, sign, small = [] }) => {
+    const body = [...text.map(flat), ...rows.map((r) => r.join(' ')), ...(box ? [box] : []), ...end.map(flat), ...(button ? [`${button[0]}: ${siteUrl}${button[1]}`] : [])];
     // El título y su única frase van juntos en un renglón
-    return [...(title && title.endsWith(':') && body.length === 1 ? [`${title} ${body[0]}`] : [...(title ? [title] : []), ...body]), ...(sign ? SIGN : [])];
+    return [...(title && title.endsWith(':') && body.length === 1 ? [`${title} ${body[0]}`] : [...(title ? [title] : []), ...body]), ...(sign ? SIGN : []), ...small];
   })].join('\n\n');
 }
 
@@ -161,11 +195,13 @@ function design({ subject, heading, hi, blocks }, siteUrl) {
   const banner = `<img src="${escape(siteUrl)}/assets/email-header.jpg" alt="PSLSC Soccer School. Your journey starts here." width="600" style="display:block;width:100%;height:auto;border:0;${SANS}font-size:22px;font-weight:bold;color:${AQUA};">`;
   const table = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;background:#ffffff;border-radius:8px;">${rows.map((cells, i) => `<tr>${cells.map((text, j) => `<td align="${j ? 'right' : 'left'}" style="padding:13px 18px;${i ? 'border-top:1px solid #d9efeb;' : ''}${SANS}font-size:16px;font-weight:bold;color:${INK};">${escape(text)}</td>`).join('')}</tr>`).join('')}</table>`;
   const boxed = (text) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;"><tr><td style="padding:16px 18px;border:1px solid #d8dcdf;border-left:4px solid ${AQUA};${SANS}font-size:15px;line-height:1.55;color:${INK};">${escape(text)}</td></tr></table>`;
-  const block = ({ tone, title, text = [], rows = [], box, end = [], sign }, i) => row(tone === 'aqua' ? AQUA : '#ffffff', tone === 'aqua' ? '28px 32px 14px' : '32px 32px 18px', [
+  const link = ([label, path]) => `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:8px auto 18px;"><tr><td align="center" style="background:${INK};border-radius:30px;"><a href="${escape(siteUrl)}${path}" style="display:inline-block;padding:16px 34px;${SANS}font-size:16px;font-weight:bold;color:${AQUA};text-decoration:none;">${escape(label)}</a></td></tr></table>`;
+  const block = ({ tone, title, text = [], rows = [], box, end = [], button, sign, small = [] }, i) => row(tone === 'aqua' ? AQUA : '#ffffff', tone === 'aqua' ? '28px 32px 14px' : '32px 32px 18px', [
     i ? '' : p(hi),
     title ? `<h2 style="margin:0 0 12px;${SERIF}font-size:21px;line-height:1.25;color:${INK};">${escape(title)}</h2>` : '',
-    ...text.map((t) => p(t)), rows.length ? table(rows) : '', box ? boxed(box) : '', ...end.map((t) => p(t)),
+    ...text.map((t) => p(t)), rows.length ? table(rows) : '', box ? boxed(box) : '', ...end.map((t) => p(t)), button ? link(button) : '',
     sign ? `${p(SIGN[0], 'margin-bottom:4px;')}<p style="margin:0 0 4px;${SERIF}font-size:19px;color:${INK};">${SIGN[1]}</p>${p(SIGN[2], 'font-size:14px;')}` : '',
+    ...small.map((t) => p(t, 'font-size:13px;color:#5b5b5b;')),
   ].join(''));
   return `<!DOCTYPE html>
 <html lang="en">
@@ -186,7 +222,7 @@ ${row('#000000', '30px 32px', `${crest(84)}<p style="margin:18px 0 0;text-align:
 /** Correo listo para mandar: { subject, text, html }. `siteUrl` es de donde se carga el escudo. */
 function build(reg, mail, siteUrl) {
   const hi = `Hi ${reg.parent_first_name},`;
-  return { subject: mail.subject, text: plainText(hi, mail.blocks), html: design({ ...mail, hi }, siteUrl) };
+  return { subject: mail.subject, text: plainText(hi, mail.blocks, siteUrl), html: design({ ...mail, hi }, siteUrl) };
 }
 
 /**
@@ -211,4 +247,10 @@ export function dueEmails(reg, now) {
   const left = daysTo(termCovered(q.months).to);
   if (reg.plan === 'month' && reg.status === 'paid' && left >= 0 && left <= ENDING_DAYS) out.push(due(`email:ending:${reg.id}`, ending(reg)));
   return out;
+}
+
+/** Recordatorio para el que completó el formulario y no pagó: { key, build }, o null si ya no se puede inscribir. */
+export function unpaidEmail(reg, now) {
+  const today = floridaDate(now);
+  return isOpen(today) ? { key: `email:unpaid:${reg.id}`, build: (siteUrl) => build(reg, unpaid(reg, today), siteUrl) } : null;
 }
