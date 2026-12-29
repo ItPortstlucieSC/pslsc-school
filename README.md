@@ -13,7 +13,7 @@ Ramas: `develop` (trabajo) → `main` (producción, solo con PR aprobado por la 
 |---|---|
 | `index.html`, `school.js`, `school.css` | La landing. Colores y tipografías en `:root`; mobile-first, con el cambio a escritorio en 960px |
 | `pricing.js` | **Precios, meses y fechas.** Lo usan la página y el servidor |
-| `config.js`, `analytics.js` | Ubicación, Pixel de Meta y Google Tag Manager |
+| `config.js`, `analytics.js` | Ubicación y Pixel de Meta. Google Tag Manager está en el `<head>` de `index.html` y `thank-you.html` |
 | `register.*`, `checkout.js`, `plans.js`, `confirmation.*`, `thank-you.*` | Formulario, pago, espera de la confirmación y página de gracias |
 | `waiver.*`, `terms.js`, `registration-terms.html`, `legal-view.js` | Textos legales |
 | `api/`, `server/`, `supabase/` | API, lógica de pagos y base |
